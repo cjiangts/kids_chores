@@ -1692,7 +1692,8 @@ function buildMatrixCell(row, kid) {
         const targets = getCategoryValueMap(kid?.practiceTargetByDeckCategory);
         const sheetStatus = kid?.todaySessionStatusByDeckCategory?.[row.categoryKey] || {};
         const configuredCount = Number.isInteger(targets[row.categoryKey]) ? targets[row.categoryKey] : 0;
-        const cardsPerDay = sheetStatus.taskDeliveryMode === 'sheet' ? sheetStatus.sheetAvailableCount : configuredCount;
+        // This link edits the daily target, not an already generated sheet session.
+        const cardsPerDay = configuredCount;
         const shortageTitle = sheetStatus.taskDeliveryMode === 'sheet' && sheetStatus.sheetShortage
             ? 'Printed question stock is below the daily target'
             : sheetStatus.onlineShortage
