@@ -75,9 +75,19 @@ window.OfflineUpload = (() => {
                 headers: { ...window.PracticeManageCommon.buildPasswordHeaders(password),
                     'Content-Type': body.type, 'X-Offline-Device': setup.deviceId },
             });
+        } catch (cause) {
+            throw new Error(`The upload request failed before a server response was received (${cause.message || 'network error'}). Local results are kept and practice remains paused. Reconnect and retry with your family password.`);
+        }
+        try {
             payload = await response.json();
         } catch (_) {
-            throw new Error('Upload was not confirmed. Reconnect and retry Upload with your family password. Local results are kept and practice is paused until the upload is confirmed.');
+            const reason = response.status === 413 ? 'The server rejected the upload because it was too large'
+                : response.status === 401 || response.status === 403 ? 'The server requires a valid family login or password'
+                : response.status === 502 || response.status === 503 || response.status === 504 ? 'The server or gateway could not complete the upload'
+                : 'The server returned an unexpected response';
+            const error = new Error(`${reason} (HTTP ${response.status}). Local results are kept and practice remains paused. Retry after the server issue is resolved.`);
+            error.status = response.status;
+            throw error;
         }
         if (!response.ok) {
             // A definite rejection means nothing was imported. An unconfirmed

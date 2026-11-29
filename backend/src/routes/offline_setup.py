@@ -2,6 +2,7 @@
 import json
 import re
 from flask import Blueprint, jsonify, request
+from werkzeug.exceptions import RequestEntityTooLarge
 from src.services.offline import repository, lifecycle, reconcile, planning
 from src.db import metadata
 from src.services.family_auth import current_family_id, get_kid_for_family, require_critical_password
@@ -9,6 +10,12 @@ from src.services.offline_setup import MIN_DAYS, MAX_DAYS, save_setup
 from src.services.kid_avatar import avatar_url_for_kid
 
 offline_setup_bp = Blueprint('offline_setup', __name__)
+
+
+@offline_setup_bp.errorhandler(RequestEntityTooLarge)
+def upload_too_large(error):
+    return jsonify({'error': 'The offline upload exceeded the server’s form-data limits (HTTP 413). '
+                    'Local results have been kept. Update the server before retrying.'}), 413
 
 
 @offline_setup_bp.get('/offline/setup')
@@ -103,6 +110,10 @@ def cancel_package(package_id):
 
 @offline_setup_bp.post('/offline/packages/<package_id>/upload')
 def upload_package(package_id):
+    # A week-long task plan/results can exceed Werkzeug's default 500 KB
+    # non-file field limit. Keep this allowance scoped to offline uploads;
+    # recordings still use the existing spooled file-upload handling.
+    request.max_form_memory_size = 16 * 1024 * 1024
     error = require_critical_password()
     if error:
         return error
