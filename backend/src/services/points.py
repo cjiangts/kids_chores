@@ -718,7 +718,7 @@ def delete_point_event(kid_conn, event_id):
     return bool(row)
 
 
-def apply_direct_rule_event(kid_conn, shared_conn, family_id, rule_id, *, points_delta=None, note=None, created_at=None):
+def apply_direct_rule_event(kid_conn, shared_conn, family_id, rule_id, *, points_delta=None, note=None, created_at=None, allow_unassigned_off_app=False):
     rule = get_family_rule(shared_conn, family_id, rule_id)
     if not rule or not rule['isActive']:
         raise ValueError('Rule not found')
@@ -729,7 +729,7 @@ def apply_direct_rule_event(kid_conn, shared_conn, family_id, rule_id, *, points
         RULE_KIND_REDEEMED_REWARD,
     }:
         raise ValueError('Only off_app_chore, bonus_event, deduction_event, and redeemed_reward rules can be applied directly')
-    if rule['ruleKind'] == RULE_KIND_OFF_APP_CHORE:
+    if rule['ruleKind'] == RULE_KIND_OFF_APP_CHORE and not allow_unassigned_off_app:
         enabled = kid_conn.execute(
             "SELECT 1 FROM kid_off_app_chore WHERE rule_id = ?",
             [rule['ruleId']],

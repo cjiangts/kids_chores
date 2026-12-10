@@ -193,9 +193,11 @@ def post_kid_point_event(kid_id):
     shared_conn = None
     try:
         created_at = payload.get('createdAt')
+        allow_unassigned_off_app = False
         if payload.get('day') and not created_at:
             start, end = _family_day_bounds_utc(family_id, day=payload['day'])
             created_at = (start + (end - start) / 2).isoformat()
+            allow_unassigned_off_app = start < _family_day_bounds_utc(family_id)[0]
         shared_conn = get_shared_decks_connection(read_only=True)
         event = apply_direct_rule_event(
             kid_conn,
@@ -205,6 +207,7 @@ def post_kid_point_event(kid_id):
             points_delta=payload.get('pointsDelta'),
             note=payload.get('note'),
             created_at=created_at,
+            allow_unassigned_off_app=allow_unassigned_off_app,
         )
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400

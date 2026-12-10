@@ -743,7 +743,6 @@ function normalizeAdminOffAppRuleCatalog(rules) {
 
 function adminOffAppRowsForState(state) {
     const enabledChores = Array.isArray(state?.chores) ? state.chores : [];
-    if (isHistoricalHome()) return enabledChores;
     const enabledByRuleId = new Map(enabledChores
         .map((chore) => [Number.parseInt(chore?.ruleId, 10), chore])
         .filter(([ruleId]) => Number.isInteger(ruleId) && ruleId > 0));
@@ -1176,13 +1175,15 @@ function buildAdminOffAppVisibilityToggleRow(unaddedCount, inactiveCount) {
     const unaddedButton = safeUnadded ? `
         <button type="button" class="admin-matrix-unadded-toggle" data-unadded-subject-toggle aria-expanded="${offAppUnaddedExpanded ? 'true' : 'false'}">
             <span class="admin-matrix-unadded-toggle-icon" aria-hidden="true">${disclosureIcon}</span>
-            <span>${offAppUnaddedExpanded ? 'Hide chores not added' : `${safeUnadded} more chore${safeUnadded === 1 ? '' : 's'} not added`}</span>
+            <span>${isHistoricalHome()
+                ? (offAppUnaddedExpanded ? 'Hide other chores' : `Show ${safeUnadded} more chores`)
+                : (offAppUnaddedExpanded ? 'Hide chores not added' : `${safeUnadded} more chore${safeUnadded === 1 ? '' : 's'} not added`)}</span>
         </button>
     ` : '<span></span>';
     const inactiveButton = safeInactive ? `
         <button type="button" class="admin-off-app-inactive-toggle" data-off-app-inactive-toggle aria-expanded="${offAppInactiveExpanded ? 'true' : 'false'}">${offAppInactiveExpanded ? 'Hide inactive' : `Show ${safeInactive} inactive`}</button>
     ` : '';
-    return `<tr class="admin-off-app-visibility-row"><td colspan="3"><div class="admin-off-app-visibility-tools">${unaddedButton}${inactiveButton}</div></td></tr>`;
+    return `<tr class="admin-off-app-visibility-row"><td colspan="${isHistoricalHome() ? 2 : 3}"><div class="admin-off-app-visibility-tools">${unaddedButton}${inactiveButton}</div></td></tr>`;
 }
 
 function handleAdminOffAppInput(event) {
@@ -1433,9 +1434,14 @@ function renderAdminOffAppSection(kids) {
     }
     const allChores = adminOffAppRowsForState(state).filter(Boolean);
     if (isHistoricalHome()) {
-        adminOffAppPanel.classList.remove('has-unadded-toggle');
+        const hasRecord = (chore) => Boolean(chore.pending || chore.creditedToday || chore.creditedEvent);
+        const recorded = allChores.filter(hasRecord);
+        const otherChores = allChores.filter((chore) => !hasRecord(chore) && chore.isActive !== false);
+        const visible = offAppUnaddedExpanded ? [...recorded, ...otherChores] : recorded;
+        adminOffAppPanel.classList.toggle('has-unadded-toggle', otherChores.length > 0);
         adminOffAppList.innerHTML = buildAdminOffAppTable(
-            allChores.map((chore) => buildAdminOffAppRow(chore, state)).join('') || buildAdminOffAppMessageRow('No off-app activity.'),
+            (visible.map((chore) => buildAdminOffAppRow(chore, state)).join('') || buildAdminOffAppMessageRow('No off-app activity.'))
+                + buildAdminOffAppVisibilityToggleRow(otherChores.length, 0),
         );
         adminOffAppList.querySelectorAll('[data-off-app-note-input]').forEach((input) => window.Paradigm?.autoSizeMultilineInput?.(input));
         return;
