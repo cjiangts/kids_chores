@@ -719,17 +719,6 @@ function calendarSessionsByDay() {
     return totals;
 }
 
-function calendarNoteDays(events) {
-    const timezone = familyTimezone();
-    const days = new Set();
-    events.forEach((event) => {
-        const key = dayKey(parseDate(event?.createdAt), timezone);
-        if (!key || key.slice(0, 7) !== displayedMonthKey || !String(event?.note || '').trim()) return;
-        days.add(key);
-    });
-    return days;
-}
-
 function calendarLevel(total, maxTotal) {
     const absTotal = Math.abs(total);
     if (absTotal <= 0) return 0;
@@ -737,11 +726,10 @@ function calendarLevel(total, maxTotal) {
     return Math.min(5, Math.max(1, Math.ceil((absTotal / max) * 5)));
 }
 
-function calendarCellHtml(dayNumber, totals, noteDays, maxTotal, eventCounts = new Map()) {
+function calendarCellHtml(dayNumber, totals, maxTotal, eventCounts = new Map()) {
     const key = `${displayedMonthKey}-${String(dayNumber).padStart(2, '0')}`;
     const isToday = key === getTodayDateKeyInTimezone(familyTimezone());
     const hasTotal = totals.has(key);
-    const hasNote = noteDays.has(key);
     const isSessionCalendar = isInAppChore();
     const total = totals.get(key) || (isSessionCalendar ? { minutes: 0, count: 0, cards: 0, wrong: 0 } : 0);
     const minutes = isSessionCalendar ? Number(total.minutes) || 0 : 0;
@@ -755,11 +743,6 @@ function calendarCellHtml(dayNumber, totals, noteDays, maxTotal, eventCounts = n
     const sessionMetric = showingCards ? cardCount : minutes;
     const metricTotal = isSessionCalendar ? sessionMetric : (showingCount ? eventCount : pointTotalValue);
     const level = calendarLevel(metricTotal, maxTotal);
-    const calendarTone = isAllOffAppMode()
-        ? (selectedAllOffAppRuleKind
-            ? typeBadge({ ruleKind: selectedAllOffAppRuleKind }).tone
-            : aggregateActivityConfig().tone)
-        : typeBadge(currentRule || {}).tone;
     const canSelect = isSessionCalendar
         ? sessionCount > 0
         : (showingCount ? eventCount > 0 : (isAllOffAppMode() ? hasTotal : Math.abs(pointTotalValue) > 0));
@@ -773,18 +756,36 @@ function calendarCellHtml(dayNumber, totals, noteDays, maxTotal, eventCounts = n
         ? `type="button" data-calendar-day="${escapeHtml(key)}" aria-label="${escapeHtml(`${shortDateLabel(key)} ${ariaMetric}`)}"`
         : '';
     return `
-        <${tagName} class="point-activity-day${hasTotal ? ` has-total level-${level}` : ''}${hasNote ? ' has-note' : ''}${isToday ? ' is-today' : ''}${selectedCalendarDayKey === key ? ' active' : ''} tone-${escapeHtml(calendarTone)}" ${attrs}>
+        <${tagName} class="point-activity-day${hasTotal ? ` has-total level-${level}` : ''}${isToday ? ' is-today' : ''}${canSelect && selectedCalendarDayKey === key ? ' active' : ''}" ${attrs}>
             <span class="point-activity-day-number">${dayNumber}</span>
             <span class="point-activity-day-metrics${isSessionCalendar ? ' point-activity-day-metrics--session' : ''}">
                 <span class="point-activity-day-total">${hasTotal ? escapeHtml(isSessionCalendar ? (showingCards ? cardCount.toLocaleString() : formatCalendarMinutes(minutes)) : (showingCount ? eventCount.toLocaleString() : (isAllOffAppMode() ? `${pointTotalValue >= 0 ? '+' : ''}${pointTotalValue.toLocaleString()}` : Math.abs(pointTotalValue).toLocaleString()))) : '0'}</span>
-                <span class="point-activity-day-unit">${isSessionCalendar ? (showingCards ? 'cards' : 'min') : (showingCount ? 'times' : 'pts')}</span>
             </span>
-            ${isSessionCalendar && wrongCount > 0 ? `
-                <span class="point-activity-day-note-dot" aria-label="${escapeHtml(`${wrongCount} wrong cards`)}"></span>
+            ${isSessionCalendar && sessionCount > 0 && cardCount > 0 && wrongCount === 0 ? `
+                <span class="point-activity-day-check" role="img" aria-label="No wrong answers" title="No wrong answers"><span class="icon" data-icon="check" data-icon-size="12" data-icon-stroke="3" aria-hidden="true"></span></span>
             ` : ''}
-            ${hasNote ? '<span class="point-activity-day-note-dot" aria-hidden="true"></span>' : ''}
         </${tagName}>
     `;
+}
+
+function calendarLegendHtml() {
+    let label;
+    if (isInAppChore()) {
+        label = currentCalendarMetric === 'cards' ? 'Cards practiced' : 'Minutes practiced';
+    } else if (currentCalendarMetric === 'count') {
+        label = 'Activities logged';
+    } else {
+        const tone = isAllOffAppMode() ? aggregateActivityConfig().tone : typeBadge(currentRule || {}).tone;
+        label = tone === 'loss' ? 'Points lost' : tone === 'redeem' ? 'Points spent' : 'Points earned';
+    }
+    return `<div class="point-activity-calendar-legend">
+        <span>${label}</span>
+        <span class="point-activity-calendar-scale" aria-label="Lighter purple means less; darker purple means more.">
+            <span>Less</span>
+            ${[0, 1, 2, 3, 4, 5].map((level) => `<span class="point-activity-scale-swatch level-${level}" aria-hidden="true"></span>`).join('')}
+            <span>More</span>
+        </span>
+    </div>`;
 }
 
 function eventsForSelectedDay() {
@@ -923,6 +924,7 @@ function monthlyTopRules() {
     if (!isAllOffAppMode()) return [];
     const timezone = familyTimezone();
     const rankedRules = new Map();
+    const metric = currentCalendarMetric === 'count' ? 'count' : 'total';
     visibleEvents().forEach((event) => {
         if (dayKey(parseDate(event?.createdAt), timezone).slice(0, 7) !== displayedMonthKey) return;
         const rule = event?.rule || {};
@@ -935,132 +937,77 @@ function monthlyTopRules() {
     });
     return [...rankedRules.entries()]
         .map(([ruleId, entry]) => ({ ...entry, ruleId }))
-        .sort((a, b) => b.total - a.total || b.count - a.count || String(a.rule?.name || '').localeCompare(String(b.rule?.name || '')))
-        .slice(0, 3);
+        .sort((a, b) => b[metric] - a[metric] || (metric === 'total' ? b.count - a.count : 0)
+            || String(a.rule?.name || '').localeCompare(String(b.rule?.name || '')))
+        .slice(0, 5);
 }
 
 function monthlyTopRulesHtml() {
     const rankedRules = monthlyTopRules();
+    const metric = currentCalendarMetric === 'count' ? 'count' : 'total';
+    const maximum = Math.max(1, rankedRules[0]?.[metric] || 0);
     const config = aggregateActivityConfig();
     const label = config.tone === 'loss' ? 'lost' : (config.tone === 'redeem' ? 'spent' : 'earned');
     return `
-        <section class="point-activity-monthly-top" aria-label="Monthly top three">
-            <div class="point-activity-monthly-top-head">
-                <span class="point-activity-monthly-top-title"><span class="icon" data-icon="crown" data-icon-size="17" data-icon-stroke="2.5" aria-hidden="true"></span>Top 3</span>
-            </div>
-            <div class="point-activity-monthly-top-list">
-                ${rankedRules.length ? rankedRules.map((entry, index) => {
-                    const rule = entry.rule || {};
-                    const name = String(rule.name || 'Point activity').trim() || 'Point activity';
-                    const icon = eventRuleIconHtml({ rule });
-                    const reportQuery = new URLSearchParams({ ruleId: String(entry.ruleId), month: displayedMonthKey });
-                    return `
-                        <a class="point-activity-monthly-top-item tone-${escapeHtml(typeBadge(rule).tone)}" href="/point-activity-report.html?${escapeHtml(reportQuery.toString())}" aria-label="Open ${escapeHtml(name)} activity report">
-                            <span class="point-activity-monthly-top-rank">${index + 1}</span>
-                            <span class="point-activity-monthly-top-icon">${icon}</span>
-                            <span class="point-activity-monthly-top-name">${escapeHtml(name)}</span>
-                            <span class="point-activity-monthly-top-points">${escapeHtml(`${entry.total.toLocaleString()} ${label}`)}</span>
-                        </a>
-                    `;
-                }).join('') : '<div class="point-activity-monthly-top-empty">No activity this month.</div>'}
-            </div>
-        </section>
+        <div class="point-activity-calendar-summary point-activity-calendar-summary--list" aria-label="Monthly top five">
+            ${rankedRules.length ? rankedRules.map((entry, index) => {
+                const name = String(entry.rule?.name || 'Point activity').trim() || 'Point activity';
+                const query = new URLSearchParams({ ruleId: String(entry.ruleId), month: displayedMonthKey });
+                const width = Math.min(100, Math.max(0, entry[metric] / maximum * 100)).toFixed(2);
+                return `<a href="/point-activity-report.html?${escapeHtml(query.toString())}" style="--rank-width: ${width}%" aria-label="View ${escapeHtml(name)} activity">
+                    <span class="point-activity-top-rank">${index + 1}.</span>
+                    <span class="point-activity-top-name">${escapeHtml(name)}</span>
+                    <strong>${escapeHtml(currentCalendarMetric === 'count'
+                        ? `${entry.count.toLocaleString()} ${entry.count === 1 ? 'time' : 'times'}`
+                        : `${entry.total.toLocaleString()} pts ${label}`)}</strong>
+                    <span class="icon" data-icon="chevron-right" data-icon-size="14" aria-hidden="true"></span>
+                </a>`;
+            }).join('') : '<span>No activity this month.</span>'}
+        </div>
     `;
 }
 
-function monthlyHighlightsHtml(totals) {
-    if (isAllOffAppMode()) return '';
-    const highlights = monthlyCalendarHighlights(totals);
-    const cards = [
-        {
-            icon: 'calendar',
-            label: 'Monthly total',
-            value: formatCalendarHighlightValue(highlights.total),
-        },
-        {
-            icon: 'bar-chart-3',
-            label: 'Daily avg',
-            value: formatCalendarHighlightValue(highlights.dailyAverage),
-            tone: 'best',
-        },
-        {
-            icon: 'award',
-            label: '',
-            valueHtml: highlights.best && highlights.worst
-                ? `<span>Best: ${escapeHtml(highlights.best.label)}</span><span>Worst: ${escapeHtml(highlights.worst.label)}</span>`
-                : 'No activity',
-            tone: 'worst',
-        },
-    ];
-    return `
-        <section class="point-activity-monthly-top point-activity-monthly-highlights" aria-label="Monthly highlights">
-            <div class="point-activity-monthly-top-head">
-                <span class="point-activity-monthly-top-title"><span class="icon" data-icon="sparkles" data-icon-size="17" data-icon-stroke="2.5" aria-hidden="true"></span>Highlights</span>
-            </div>
-            <div class="point-activity-monthly-top-list point-activity-monthly-highlight-list">
-                ${cards.map((card) => `
-                    <div class="point-activity-monthly-highlight-item${card.tone ? ` tone-${card.tone}` : ''}${card.label ? '' : ' is-titleless'}">
-                        <span class="icon" data-icon="${card.icon}" data-icon-size="14" data-icon-stroke="2.4" aria-hidden="true"></span>
-                        ${card.label ? `<span class="point-activity-monthly-highlight-label">${escapeHtml(card.label)}</span>` : ''}
-                        <span class="point-activity-monthly-highlight-value">${card.valueHtml || escapeHtml(card.value)}</span>
-                    </div>
-                `).join('')}
-            </div>
-        </section>
-    `;
+function monthlySummaryHtml(totals) {
+    const summary = monthlyCalendarSummary(totals);
+    return `<div class="point-activity-calendar-summary point-activity-calendar-summary--stats" aria-label="Monthly summary">
+        <div><span>Monthly total</span><strong>${escapeHtml(formatCalendarSummaryValue(summary.total))}</strong></div>
+        <div title="Average over completed days this month, including days without activity; excludes today and future dates."><span>Daily avg</span><strong>${escapeHtml(formatCalendarSummaryValue(summary.dailyAverage, true))}</strong></div>
+        <div><span>Active days</span><strong>${summary.activeDays} ${summary.activeDays === 1 ? 'day' : 'days'}</strong></div>
+    </div>`;
 }
 
-function monthlyCalendarHighlights(totals) {
+function monthlyCalendarSummary(totals) {
     const isSessionCalendar = isInAppChore();
     const metricKey = currentCalendarMetric === 'cards' ? 'cards' : 'minutes';
-    const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const weekdayStats = weekdayNames.map((label) => ({ label, total: 0, dayCount: 0, hasActivity: false }));
-    let total = 0;
+    let total = 0, completedTotal = 0, completedDayCount = 0, activeDays = 0;
     const days = daysInMonth(displayedMonthKey);
     const todayKey = getTodayDateKeyInTimezone(familyTimezone());
     for (let dayNumber = 1; dayNumber <= days; dayNumber += 1) {
         const key = `${displayedMonthKey}-${String(dayNumber).padStart(2, '0')}`;
-        const date = dateFromDayKey(key);
-        const weekday = date ? weekdayIndexMondayFirst(date) : 0;
         const entry = totals.get(key);
-        const value = isSessionCalendar
-            ? Number(entry?.[metricKey]) || 0
-            : Number(entry) || 0;
+        const value = isSessionCalendar ? Number(entry?.[metricKey]) || 0 : Number(entry) || 0;
         total += value;
-        // Daily averages only use fully completed days. Today's result can still change,
-        // and future dates must never dilute the average as zero-value denominators.
+        if (totals.has(key) && (!todayKey || key <= todayKey)) activeDays += 1;
+        // Only fully completed days belong in the daily average.
         if (todayKey && key >= todayKey) continue;
-        const stat = weekdayStats[weekday];
-        stat.dayCount += 1;
-        stat.total += value;
-        stat.hasActivity ||= value !== 0;
+        completedTotal += value;
+        completedDayCount += 1;
     }
-    const hasAnyActivity = weekdayStats.some((item) => item.hasActivity);
-    const ranked = hasAnyActivity
-        ? weekdayStats.map((item) => ({ ...item, average: item.total / item.dayCount }))
-        : [];
-    const completedDayCount = weekdayStats.reduce((sum, item) => sum + item.dayCount, 0);
-    const completedTotal = weekdayStats.reduce((sum, item) => sum + item.total, 0);
-    return {
-        total,
-        dailyAverage: completedDayCount ? completedTotal / completedDayCount : 0,
-        best: ranked.length ? [...ranked].sort((a, b) => b.average - a.average || a.label.localeCompare(b.label))[0] : null,
-        worst: ranked.length ? [...ranked].sort((a, b) => a.average - b.average || a.label.localeCompare(b.label))[0] : null,
-    };
+    return { total, dailyAverage: completedDayCount ? completedTotal / completedDayCount : 0, activeDays };
 }
 
-function formatCalendarHighlightValue(value, isAverage = false) {
+function formatCalendarSummaryValue(value, isAverage = false) {
     const number = Number(value) || 0;
     const rounded = isAverage && !Number.isInteger(number) ? Math.round(number * 10) / 10 : Math.round(number);
     if (isInAppChore()) {
         return currentCalendarMetric === 'cards'
-            ? `${rounded.toLocaleString()} cards${isAverage ? ' / day' : ''}`
-            : `${rounded.toLocaleString()} min${isAverage ? ' / day' : ''}`;
+            ? `${rounded.toLocaleString()} cards`
+            : `${rounded.toLocaleString()} min`;
     }
     if (currentCalendarMetric === 'count') {
-        return `${rounded.toLocaleString()} times${isAverage ? ' / day' : ''}`;
+        return `${rounded.toLocaleString()} times`;
     }
-    return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString()} pts${isAverage ? ' / day' : ''}`;
+    return `${rounded > 0 ? '+' : ''}${rounded.toLocaleString()} pts`;
 }
 
 function renderSessionDayDetails() {
@@ -1374,7 +1321,6 @@ function renderCalendar() {
     const displayTotals = isInAppChore()
         ? totals
         : (currentCalendarMetric === 'count' ? eventCounts : totals);
-    const noteDays = isInAppChore() ? new Set() : calendarNoteDays(visibleEvents());
     const maxTotal = Math.max(1, ...[...displayTotals.values()].map((value) => (
         isInAppChore()
             ? Math.abs(Number(currentCalendarMetric === 'cards' ? value?.cards : value?.minutes) || 0)
@@ -1382,21 +1328,21 @@ function renderCalendar() {
     )));
     const cells = [
         ...Array.from({ length: leadingBlanks }, () => '<div class="point-activity-day is-blank" aria-hidden="true"></div>'),
-        ...Array.from({ length: totalDays }, (_, index) => calendarCellHtml(index + 1, totals, noteDays, maxTotal, eventCounts)),
+        ...Array.from({ length: totalDays }, (_, index) => calendarCellHtml(index + 1, totals, maxTotal, eventCounts)),
     ];
-    const sidebarHtml = isAllOffAppMode() ? monthlyTopRulesHtml() : monthlyHighlightsHtml(displayTotals);
+    const summaryHtml = isAllOffAppMode() ? monthlyTopRulesHtml() : monthlySummaryHtml(displayTotals);
 
     pointActivityCalendar.innerHTML = `
         <div class="point-activity-calendar-head">
-            <h2 class="paradigm-panel-title">
-                <span class="paradigm-panel-title-icon"><span class="icon" data-icon="calendar" data-icon-size="22" data-icon-stroke="2.4" aria-hidden="true"></span></span>
-                <span class="paradigm-panel-heading">${escapeHtml(monthLabel(displayedMonthKey))}</span>
-            </h2>
+            <span class="paradigm-panel-title-icon"><span class="icon" data-icon="calendar" data-icon-size="22" data-icon-stroke="2.4" aria-hidden="true"></span></span>
             <div class="point-activity-calendar-month-actions">
-                <button type="button" class="paradigm-icon-btn paradigm-compact-stepper-button point-activity-calendar-month-btn" data-calendar-month="-1" aria-label="Previous month">
+                <button type="button" class="paradigm-arrow-btn point-activity-calendar-month-btn" data-calendar-month="-1" aria-label="Previous month">
                     <span class="icon" data-icon="chevron-left" data-icon-size="13" data-icon-stroke="2.4" aria-hidden="true"></span>
                 </button>
-                <button type="button" class="paradigm-icon-btn paradigm-compact-stepper-button point-activity-calendar-month-btn" data-calendar-month="1" aria-label="Next month">
+                <h2 class="paradigm-panel-title paradigm-panel-title--inline">
+                    <span class="paradigm-panel-heading">${escapeHtml(monthLabel(displayedMonthKey))}</span>
+                </h2>
+                <button type="button" class="paradigm-arrow-btn point-activity-calendar-month-btn" data-calendar-month="1" aria-label="Next month">
                     <span class="icon" data-icon="chevron-right" data-icon-size="13" data-icon-stroke="2.4" aria-hidden="true"></span>
                 </button>
             </div>
@@ -1410,7 +1356,7 @@ function renderCalendar() {
                 `}
             </div>
         </div>
-        <div class="point-activity-calendar-body${sidebarHtml ? ' point-activity-calendar-body--has-monthly-top' : ''}">
+        <div class="point-activity-calendar-body">
             <div class="point-activity-calendar-main">
                 <div class="point-activity-weekdays" aria-hidden="true">
                     <span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span>
@@ -1419,8 +1365,9 @@ function renderCalendar() {
                     ${cells.join('')}
                 </div>
             </div>
-            ${sidebarHtml}
         </div>
+        ${calendarLegendHtml()}
+        ${summaryHtml}
         ${renderDayDetails()}
     `;
     window.hydrateIcons?.(pointActivityCalendar);

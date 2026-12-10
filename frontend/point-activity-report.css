@@ -372,10 +372,6 @@
 .point-activity-kid-points {
     display: block;
     margin-top: 0.12rem;
-    font-size: 0.84rem;
-    font-weight: 620;
-    line-height: 1.12;
-    font-variant-numeric: tabular-nums;
 }
 
 .point-activity-kid-count {
@@ -404,6 +400,7 @@
 .point-activity-calendar-head {
     display: flex;
     align-items: center;
+    min-height: var(--paradigm-panel-title-height);
     justify-content: flex-start;
     gap: 0.5rem;
     margin-bottom: 0.5rem;
@@ -429,7 +426,7 @@
 
 .point-activity-calendar-metric-toggle {
     width: fit-content;
-    margin: 0;
+    margin: 0 0 0 auto;
 }
 
 .point-activity-subject-filters {
@@ -568,54 +565,6 @@
     text-align: center;
 }
 
-.point-activity-calendar-body--has-monthly-top {
-    display: grid;
-    grid-template-columns: minmax(0, 7fr) minmax(0, 3fr);
-    align-items: start;
-    gap: 0.62rem;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-weekdays,
-.point-activity-calendar-body--has-monthly-top .point-activity-calendar-grid {
-    gap: 0.2rem;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-weekdays {
-    margin-bottom: 0.22rem;
-    font-size: var(--paradigm-list-item-sub-font-size);
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-day {
-    min-height: 2.36rem;
-    padding: 0.22rem;
-    border-radius: 6px;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-day-number {
-    top: 0.22rem;
-    left: 0.24rem;
-    font-size: 0.54rem;
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-day-total {
-    font-size: 0.66rem;
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-day-note-dot {
-    top: 0.22rem;
-    right: 0.22rem;
-    width: 0.25rem;
-    height: 0.25rem;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-day.is-today .point-activity-day-number::before {
-    width: 1.08rem;
-    height: 1.08rem;
-}
-
 .point-activity-day {
     appearance: none;
     -webkit-appearance: none;
@@ -626,10 +575,10 @@
     min-height: 4.05rem;
     padding: 0.38rem 0.42rem;
     border-radius: 8px;
-    background: #f4f6fb;
-    color: #9aa4be;
+    background: #ffffff;
+    color: #37336b;
     font: inherit;
-    box-shadow: inset 0 0 0 1px rgba(220, 225, 239, 0.7);
+    box-shadow: none;
 }
 
 button.point-activity-day {
@@ -652,84 +601,34 @@ button.point-activity-day.active:focus-visible {
     box-shadow: inset 0 0 0 2px #ffffff, 0 0 0 2px #6b5cf6;
 }
 
-.point-activity-day.has-total {
-    background: #e9f8ef;
-    color: #136d48;
+/* Cool periwinkle keeps one dark text color at every intensity. */
+.point-activity-day.has-total,
+.point-activity-scale-swatch.level-1 {
+    background: #f4f3ff;
 }
 
-.point-activity-day.has-total.level-2 {
-    background: #c9f0da;
-    color: #0f6842;
+.point-activity-day.has-total.level-2,
+.point-activity-scale-swatch.level-2 {
+    background: #eeebff;
 }
 
-.point-activity-day.has-total.level-3 {
-    background: #8ee0b5;
-    color: #075634;
+.point-activity-day.has-total.level-3,
+.point-activity-scale-swatch.level-3 {
+    background: #e4e0ff;
 }
 
-.point-activity-day.has-total.level-4 {
-    background: #36b878;
-    color: #ffffff;
+.point-activity-day.has-total.level-4,
+.point-activity-scale-swatch.level-4 {
+    background: #d8d2ff;
 }
 
-.point-activity-day.has-total.level-5 {
-    background: #0b8d59;
-    color: #ffffff;
+.point-activity-day.has-total.level-5,
+.point-activity-scale-swatch.level-5 {
+    background: #c9c0ff;
 }
 
-.point-activity-day.has-total.tone-loss {
-    background: #ffe6f0;
-    color: #a3164e;
-}
-
-.point-activity-day.has-total.tone-loss.level-2 {
-    background: #ffcce0;
-    color: #941142;
-}
-
-.point-activity-day.has-total.tone-loss.level-3 {
-    background: #ff9fc4;
-    color: #781036;
-}
-
-.point-activity-day.has-total.tone-loss.level-4 {
-    background: #ef679d;
-    color: #ffffff;
-}
-
-.point-activity-day.has-total.tone-loss.level-5 {
-    background: #ce3f7b;
-    color: #ffffff;
-}
-
-.point-activity-day.has-total.tone-balance {
-    background: #edf1f8;
-    color: #66718f;
-}
-
-.point-activity-day.has-total.tone-redeem {
-    background: #fff3c4;
-    color: #8a5b00;
-}
-
-.point-activity-day.has-total.tone-redeem.level-2 {
-    background: #ffe08a;
-    color: #7a4c00;
-}
-
-.point-activity-day.has-total.tone-redeem.level-3 {
-    background: #ffc94a;
-    color: #653d00;
-}
-
-.point-activity-day.has-total.tone-redeem.level-4 {
-    background: #eba900;
-    color: #ffffff;
-}
-
-.point-activity-day.has-total.tone-redeem.level-5 {
-    background: #c58600;
-    color: #ffffff;
+.point-activity-day:not(.has-total) .point-activity-day-metrics {
+    display: none;
 }
 
 .point-activity-day.is-blank {
@@ -738,17 +637,16 @@ button.point-activity-day.active:focus-visible {
 
 .point-activity-day-number {
     position: absolute;
-    top: 0.38rem;
-    left: 0.42rem;
-    font-size: 0.72rem;
-    font-weight: 680;
+    top: 0.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 1rem;
+    font-weight: 400;
     line-height: 1;
 }
 
 .point-activity-day.is-today .point-activity-day-number {
     isolation: isolate;
-    z-index: 1;
-    color: #f7f6ff;
 }
 
 .point-activity-day.is-today .point-activity-day-number::before {
@@ -756,18 +654,21 @@ button.point-activity-day.active:focus-visible {
     position: absolute;
     top: 50%;
     left: 50%;
-    width: 1.38rem;
-    height: 1.38rem;
-    border: 1.5px solid #6b5cf6;
-    border-radius: 50%;
-    background: #6b5cf6;
-    box-sizing: border-box;
-    pointer-events: none;
+    width: 1.5rem;
+    height: 1.5rem;
     transform: translate(-50%, -50%);
+    border-radius: 50%;
+    background: #ffe4a3;
     z-index: -1;
+    pointer-events: none;
 }
 
+
 .point-activity-day-metrics {
+    position: absolute;
+    bottom: 0.5rem;
+    left: 50%;
+    transform: translateX(-50%);
     display: grid;
     place-items: center;
     gap: 0.14rem;
@@ -778,56 +679,24 @@ button.point-activity-day.active:focus-visible {
 .point-activity-day-total {
     color: currentColor;
     font-size: 1rem;
-    font-weight: 820;
+    font-weight: 400;
     line-height: 1;
     font-variant-numeric: tabular-nums;
 }
 
-.point-activity-day-unit {
-    color: currentColor;
-    font-size: 0.58rem;
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-    line-height: 1;
-}
 
-.point-activity-calendar-body--has-monthly-top .point-activity-day-metrics {
-    position: absolute;
-    inset: 0;
-    display: block;
-}
 
-.point-activity-calendar-body--has-monthly-top .point-activity-day-total {
-    position: absolute;
-    top: 50%;
-    left: 50%;
-    transform: translate(-50%, -50%);
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-day-unit {
-    position: absolute;
-    top: calc(50% + 0.34rem);
-    left: 50%;
-    transform: translateX(-50%);
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-day-unit {
-    font-size: 0.42rem;
-}
-
-.point-activity-day-note-dot {
+.point-activity-day-check {
     position: absolute;
     right: 0.38rem;
     top: 0.38rem;
-    width: 0.34rem;
-    height: 0.34rem;
-    border-radius: 999px;
-    background: #6b5cf6;
+    display: inline-flex;
+    color: #20966a;
+    line-height: 1;
 }
 
-.point-activity-day.has-total.level-4 .point-activity-day-note-dot,
-.point-activity-day.has-total.level-5 .point-activity-day-note-dot {
-    background: #ffffff;
-}
+
+
 
 .point-activity-day-detail {
     margin-top: 0.8rem;
@@ -849,252 +718,122 @@ button.point-activity-day.active:focus-visible {
     line-height: var(--paradigm-list-item-sub-line-height);
 }
 
-.point-activity-monthly-top {
-    margin-top: 0.8rem;
-    padding-top: 0.78rem;
-    border-top: 1px solid rgba(217, 223, 239, 0.8);
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top {
-    align-self: stretch;
-    margin-top: 0;
-    padding: 0 0 0 0.62rem;
-    border-top: 0;
-    border-left: 1px solid rgba(217, 223, 239, 0.9);
-    min-width: 0;
-}
-
-.point-activity-monthly-top-head {
+.point-activity-calendar-legend {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 0.65rem;
+    gap: 0.35rem 0.75rem;
+    margin-top: 0.3rem;
     color: #7c86a3;
     font-size: var(--paradigm-list-item-sub-font-size);
     font-weight: var(--paradigm-list-item-sub-font-weight);
     line-height: var(--paradigm-list-item-sub-line-height);
 }
 
-.point-activity-monthly-top-title {
+.point-activity-calendar-scale {
     display: inline-flex;
     align-items: center;
-    gap: 0.34rem;
-    color: #27366f;
-    font-size: var(--paradigm-list-item-sub-font-size);
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-    line-height: var(--paradigm-list-item-sub-line-height);
-}
-
-.point-activity-monthly-top-title .icon {
-    color: #b97a00;
-}
-
-.point-activity-monthly-top-list {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.42rem;
-    margin-top: 0.52rem;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-head {
-    justify-content: flex-start;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-list {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 0.3rem;
-    margin-top: 0.34rem;
-}
-
-.point-activity-monthly-top-empty {
-    padding: 0.34rem;
-    border: 1px dashed #dce2f0;
-    border-radius: 7px;
-    color: #7c86a3;
-    font-size: var(--paradigm-list-item-sub-font-size);
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-    line-height: var(--paradigm-list-item-sub-line-height);
-    text-align: center;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-item {
-    grid-template-columns: auto 22px minmax(0, 1fr);
-    column-gap: 0.22rem;
-    padding: 0.3rem;
-    border-radius: 7px;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-rank,
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-name,
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-points {
-    font-size: var(--paradigm-list-item-sub-font-size);
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-    line-height: var(--paradigm-list-item-sub-line-height);
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-icon,
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-icon .point-activity-event-rule-icon {
-    width: 22px;
-    height: 22px;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-icon .point-activity-event-rule-icon {
-    border-radius: 6px;
-    font-size: 0.78rem;
-}
-
-.point-activity-calendar-body--has-monthly-top .point-activity-monthly-top-icon .point-activity-event-subject-icon {
-    width: 20px;
-    height: 20px;
-}
-
-.point-activity-monthly-highlight-list {
-    grid-template-columns: minmax(0, 1fr);
-}
-
-.point-activity-monthly-highlight-item {
-    display: grid;
-    grid-template-columns: 16px minmax(0, 1fr);
-    grid-template-areas:
-        'icon label'
-        'icon value';
-    align-items: center;
-    column-gap: 0.28rem;
-    row-gap: 0.04rem;
-    min-width: 0;
-    padding: 0.34rem;
-    border: 1px solid #e0e6f2;
-    border-radius: 7px;
-    background: #f8faff;
-}
-
-.point-activity-monthly-highlight-item > .icon {
-    grid-area: icon;
-    color: #5b6acf;
-}
-
-.point-activity-monthly-highlight-item.tone-best > .icon,
-.point-activity-monthly-highlight-item.tone-best .point-activity-monthly-highlight-value {
-    color: #168454;
-}
-
-.point-activity-monthly-highlight-item.tone-worst > .icon,
-.point-activity-monthly-highlight-item.tone-worst .point-activity-monthly-highlight-value {
-    color: #b26000;
-}
-
-.point-activity-monthly-highlight-item.is-titleless {
-    grid-template-areas: 'icon value';
-}
-
-.point-activity-monthly-highlight-item.is-titleless .point-activity-monthly-highlight-value {
-    display: grid;
-    gap: 0.04rem;
-}
-
-.point-activity-monthly-highlight-label,
-.point-activity-monthly-highlight-value {
-    min-width: 0;
-    font-size: var(--paradigm-list-item-sub-font-size);
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-    line-height: var(--paradigm-list-item-sub-line-height);
-    overflow-wrap: anywhere;
-}
-
-.point-activity-monthly-highlight-label {
-    grid-area: label;
-    color: #586585;
-}
-
-.point-activity-monthly-highlight-value {
-    grid-area: value;
-    color: #27366f;
-}
-
-.point-activity-monthly-top-item {
-    display: grid;
-    grid-template-columns: auto 28px minmax(0, 1fr);
-    grid-template-areas:
-        'rank icon name'
-        'rank icon points';
-    align-items: center;
-    column-gap: 0.34rem;
-    min-width: 0;
-    padding: 0.44rem;
-    border: 1px solid #e0e6f2;
-    border-radius: 9px;
-    background: #f8faff;
-    color: inherit;
-    text-decoration: none;
-}
-
-.point-activity-monthly-top-item:hover,
-.point-activity-monthly-top-item:focus-visible {
-    border-color: rgba(94, 68, 212, 0.42);
-    box-shadow: 0 2px 8px rgba(65, 80, 138, 0.12);
-    outline: none;
-}
-
-.point-activity-monthly-top-rank {
-    grid-area: rank;
-    color: #7985a5;
-    font-size: 0.74rem;
-    font-weight: 850;
-}
-
-.point-activity-monthly-top-icon {
-    grid-area: icon;
-    display: inline-grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-}
-
-.point-activity-monthly-top-icon .point-activity-event-rule-icon {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    font-size: 1rem;
-}
-
-.point-activity-monthly-top-icon .point-activity-event-subject-icon {
-    width: 25px;
-    height: 25px;
-}
-
-.point-activity-monthly-top-name,
-.point-activity-monthly-top-points {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-}
-
-.point-activity-monthly-top-name {
-    grid-area: name;
-    color: #334061;
-    font-size: var(--paradigm-list-item-sub-font-size);
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-    line-height: var(--paradigm-list-item-sub-line-height);
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-}
-
-.point-activity-monthly-top-points {
-    grid-area: points;
-    color: #1d7d52;
-    font-size: var(--paradigm-list-item-sub-font-size);
-    font-weight: var(--paradigm-list-item-sub-font-weight);
-    line-height: var(--paradigm-list-item-sub-line-height);
+    gap: 0.2rem;
+    margin-left: auto;
     white-space: nowrap;
 }
 
-.point-activity-monthly-top-item.tone-loss .point-activity-monthly-top-points {
-    color: #d72525;
+.point-activity-scale-swatch {
+    display: inline-block;
+    width: 0.7rem;
+    height: 0.7rem;
+    border-radius: 3px;
+    box-shadow: inset 0 0 0 1px rgb(107 92 246 / 12%);
 }
 
-.point-activity-monthly-top-item.tone-redeem .point-activity-monthly-top-points {
-    color: #9a6500;
+.point-activity-scale-swatch.level-0 {
+    background: #ffffff;
+}
+
+.point-activity-calendar-summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.35rem;
+    margin-top: 0.55rem;
+    color: #7c86a3;
+    font-size: var(--paradigm-list-item-sub-font-size);
+    font-weight: var(--paradigm-list-item-sub-font-weight);
+    line-height: var(--paradigm-list-item-sub-line-height);
+}
+
+.point-activity-calendar-summary strong {
+    color: #334061;
+    font-weight: 600;
+}
+
+.point-activity-calendar-summary--stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+    gap: 0.75rem;
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid #e0e4f0;
+}
+
+.point-activity-calendar-summary--stats > div {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.point-activity-kid-points,
+.point-activity-calendar-summary--stats strong {
+    color: #10175a;
+    font-size: 0.84rem;
+    font-weight: 620;
+    line-height: 1.12;
+    font-variant-numeric: tabular-nums;
+}
+
+.point-activity-calendar-summary--list {
+    display: grid;
+    gap: 0.35rem;
+}
+
+.point-activity-calendar-summary--list > a {
+    --rank-fill: #e4e0ff;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 0.4rem;
+    min-height: 36px;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid #e2defb;
+    border-radius: 8px;
+    background: linear-gradient(to right,
+        var(--rank-fill) 0%, var(--rank-fill) var(--rank-width, 0%),
+        #faf9ff var(--rank-width, 0%), #faf9ff 100%);
+    color: #514986;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+}
+
+.point-activity-calendar-summary--list > a:hover,
+.point-activity-calendar-summary--list > a:focus-visible {
+    --rank-fill: #d8d2ff;
+    border-color: #b6abf1;
+}
+
+.point-activity-calendar-summary--list strong {
+    white-space: nowrap;
+}
+
+.point-activity-top-rank {
+    color: #7c73ab;
+    font-variant-numeric: tabular-nums;
+}
+
+.point-activity-top-name {
+    min-width: 0;
 }
 
 .point-activity-event-row {
@@ -1672,15 +1411,14 @@ button.point-activity-day.active:focus-visible {
     }
 
     .point-activity-day-number {
-        top: 0.3rem;
-        left: 0.28rem;
+        top: 0.35rem;
     }
 
-    .point-activity-day-total {
-        font-size: 0.84rem;
+    .point-activity-day-metrics {
+        bottom: 0.4rem;
     }
 
-    .point-activity-day-note-dot {
+    .point-activity-day-check {
         right: 0.28rem;
         top: 0.28rem;
     }

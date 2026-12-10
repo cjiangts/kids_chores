@@ -374,12 +374,12 @@
                 <div class="point-week-hero-top">
                     <div class="point-week-title-card">
                         <span class="point-week-nav" aria-label="Week navigation">
-                            <button type="button" class="paradigm-icon-btn paradigm-compact-stepper-button point-week-nav-btn" data-history-week-anchor="${escapeHtml(previousWeekDayKey)}" aria-label="Previous week" title="Previous week">${icon('chevron-left', { size: 16, strokeWidth: 2.9 })}</button>
+                            <button type="button" class="paradigm-arrow-btn point-week-nav-btn" data-history-week-anchor="${escapeHtml(previousWeekDayKey)}" aria-label="Previous week" title="Previous week">${icon('chevron-left', { size: 16, strokeWidth: 2.9 })}</button>
                             <span class="point-week-title">
                                 <span class="point-week-title-offset">${escapeHtml(labelText)}</span>
                                 <span class="point-week-title-date">${escapeHtml(mondayLabel)}</span>
                             </span>
-                            <button type="button" class="paradigm-icon-btn paradigm-compact-stepper-button point-week-nav-btn" data-history-week-anchor="${escapeHtml(nextWeekDayKey)}" aria-label="Next week" title="Next week" ${canGoNext ? '' : 'disabled'}>${icon('chevron-right', { size: 16, strokeWidth: 2.9 })}</button>
+                            <button type="button" class="paradigm-arrow-btn point-week-nav-btn" data-history-week-anchor="${escapeHtml(nextWeekDayKey)}" aria-label="Next week" title="Next week" ${canGoNext ? '' : 'disabled'}>${icon('chevron-right', { size: 16, strokeWidth: 2.9 })}</button>
                         </span>
                     </div>
                     ${renderMetricCard('earned', 'thumbs-up', 'Earned', weekSummary.earned, 'positive')}
