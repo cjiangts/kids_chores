@@ -53,6 +53,7 @@ const PARENT_NAV_CACHE_TTL_MS = 2 * 60 * 1000;
 
 let currentKids = [];
 let kidsLoaded = false;
+let adminDayVersion = 0;
 let selectedAdminKidId = '';
 let adminCategoryMetaByKey = {};
 let adminOffAppRuleCatalog = [];
@@ -354,6 +355,7 @@ async function fetchOkWithRetry(url, { retries = 3, delayMs = 500 } = {}) {
 }
 
 async function loadKids(options = {}) {
+    const version = adminDayVersion;
     const preferNavigationCache = Boolean(options?.preferNavigationCache) && !window.OfflineParentClient?.active;
     let usedNavigationCache = false;
     try {
@@ -379,6 +381,7 @@ async function loadKids(options = {}) {
         const kids = await kidsResponse.json();
         const categoryData = await categoriesResponse.json().catch(() => ({}));
         const pointRulesData = await pointRulesResponse.json().catch(() => ({}));
+        if (version !== adminDayVersion) return;
         adminCategoryMetaByKey = buildCategoryMetaByKey(categoryData.categories);
         adminOffAppRuleCatalog = normalizeAdminOffAppRuleCatalog(pointRulesData.rules);
         currentKids = Array.isArray(kids) ? kids : [];
@@ -396,6 +399,7 @@ async function loadKids(options = {}) {
             renderReviewBanner();
         });
     } catch (error) {
+        if (version !== adminDayVersion) return;
         console.error('Error loading kids:', error);
         if (!usedNavigationCache) {
             currentKids = [];
@@ -405,6 +409,56 @@ async function loadKids(options = {}) {
         }
     }
 }
+
+async function selectAdminHomeDay(day, { updateUrl = true } = {}) {
+    if (window.OfflineParentClient?.active || isExitingEditMode
+        || adminOffAppSavingKeys.size || adminOffAppToggleSavingKeys.size) return;
+    if (editMode) await exitEditMode();
+    if (!window.AdminHomeDay?.setDay(day, { updateUrl })) return;
+    const version = ++adminDayVersion;
+    showError('');
+    adminOffAppByKidId.clear();
+    adminOffAppLoadingKidIds.clear();
+    adminOffAppDraftByKey.clear();
+    adminOffAppEditingKeys.clear();
+    isAddingAdminOffAppChore = false;
+    inAppUnaddedExpanded = false;
+    offAppUnaddedExpanded = false;
+    offAppInactiveExpanded = false;
+    const cachedKids = readKidsFromParentNavigationCache();
+    const apply = (kids) => {
+        currentKids = Array.isArray(kids) ? kids : [];
+        window.AdminHomeDay.update(currentKids[0]);
+        kidsLoaded = true;
+        renderMatrix({ renderKidTabs: false });
+    };
+    if (cachedKids) apply(cachedKids);
+    else {
+        adminMatrix.innerHTML = '<tbody><tr><td role="status">Loading activity…</td></tr></tbody>';
+        adminOffAppList.innerHTML = '';
+    }
+    adminMatrix.setAttribute('aria-busy', 'true');
+    try {
+        const response = await fetchOkWithRetry(window.AdminHomeDay.withDay(`${API_BASE}/kids?view=admin_compact`));
+        const kids = await response.json();
+        if (version !== adminDayVersion) return;
+        apply(kids);
+        cacheKidsForParentNavigation(currentKids);
+        void prefetchPreviousAdminDay(currentKids);
+    } catch (error) {
+        if (version !== adminDayVersion) return;
+        if (!cachedKids) adminMatrix.innerHTML = '';
+        showError('Couldn’t load this day. Choose the date again to retry.');
+    } finally {
+        if (version === adminDayVersion) adminMatrix.setAttribute('aria-busy', 'false');
+    }
+}
+
+if (window.AdminHomeDay) window.AdminHomeDay.onSelect = selectAdminHomeDay;
+window.addEventListener('popstate', () => {
+    const day = new URLSearchParams(location.search).get('day') || window.AdminHomeDay?.todayDate;
+    void selectAdminHomeDay(day, { updateUrl: false });
+});
 
 async function loadOffAppReviewPending() {
     const list = Array.isArray(currentKids) ? currentKids : [];
@@ -814,9 +868,12 @@ async function loadAdminOffAppChores(kidId) {
     const normalizedKidId = String(kidId || '').trim();
     if (!normalizedKidId || adminOffAppLoadingKidIds.has(normalizedKidId)) return;
     adminOffAppLoadingKidIds.add(normalizedKidId);
+    const version = adminDayVersion;
     try {
-        adminOffAppByKidId.set(normalizedKidId, await fetchAdminOffAppChoreState(normalizedKidId));
+        const state = await fetchAdminOffAppChoreState(normalizedKidId);
+        if (version === adminDayVersion) adminOffAppByKidId.set(normalizedKidId, state);
     } catch (error) {
+        if (version !== adminDayVersion) return;
         adminOffAppByKidId.set(normalizedKidId, {
             chores: [],
             pendingByRuleId: new Map(),
@@ -824,8 +881,10 @@ async function loadAdminOffAppChores(kidId) {
             error: 'Failed to load off-app chores.',
         });
     } finally {
-        adminOffAppLoadingKidIds.delete(normalizedKidId);
-        renderMatrix();
+        if (version === adminDayVersion) {
+            adminOffAppLoadingKidIds.delete(normalizedKidId);
+            renderMatrix({ renderKidTabs: false });
+        }
     }
 }
 
