@@ -909,6 +909,7 @@ async function loadKidsManage() {
             showKidsManageError((payload && payload.error) || `Failed to load children (HTTP ${response.status})`);
             return;
         }
+        window.FamilyKidsCache?.write(Array.isArray(payload) ? payload : []);
         renderKidsManage(Array.isArray(payload) ? payload : []);
     } catch (error) {
         console.error('Error loading children:', error);
@@ -1004,6 +1005,8 @@ function openAvatarEditorForRow(row) {
             const url = data.avatarUrl || dataUrl;
             kidAvatarPreviews.set(kidId, url);
             applyAvatarPreview(row, url);
+            const roster = window.FamilyKidsCache?.read();
+            if (roster) window.FamilyKidsCache.write(roster.map((kid) => String(kid.id) === kidId ? { ...kid, avatarUrl: url } : kid));
         },
     });
 }
@@ -1062,6 +1065,7 @@ async function addKid(name) {
             addKidNameInput.value = '';
         }
         showKidsManageSuccess(`Added ${trimmed}.`);
+        window.FamilyKidsCache?.invalidate();
         await loadKidsManage();
     } catch (error) {
         console.error('Error adding kid:', error);
@@ -1119,6 +1123,7 @@ async function confirmDeleteKid(row) {
             return;
         }
         showKidsManageSuccess('Child removed.');
+        window.FamilyKidsCache?.invalidate();
         await loadKidsManage();
     } catch (error) {
         console.error('Error deleting kid:', error);

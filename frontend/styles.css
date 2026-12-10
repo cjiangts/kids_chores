@@ -1351,22 +1351,30 @@ header p {
 
     /* On compact screens, the selected child and active bottom-nav item
        identify these pages without spending a separate row on the title. */
+    html.has-cached-kid-switcher body:is(.parent-admin-page, .point-log-page, .kid-rewards-page)
+        .page-header-with-back.page-header-with-actions .page-header-row,
     body:is(.parent-admin-page, .point-log-page, .kid-rewards-page):has(.kid-avatar-switcher:not(.hidden))
         .page-header-with-back.page-header-with-actions .page-header-row {
         justify-content: flex-start;
     }
 
+    html.has-cached-kid-switcher body:is(.parent-admin-page, .point-log-page, .kid-rewards-page)
+        .page-header-with-back.page-header-with-actions .page-header-row h1,
     body:is(.parent-admin-page, .point-log-page, .kid-rewards-page):has(.kid-avatar-switcher:not(.hidden))
         .page-header-with-back.page-header-with-actions .page-header-row h1 {
         display: none;
     }
 
+    html.has-cached-kid-switcher body:is(.parent-admin-page, .point-log-page, .kid-rewards-page)
+        .page-header-with-back .page-header-end,
     body:is(.parent-admin-page, .point-log-page, .kid-rewards-page):has(.kid-avatar-switcher:not(.hidden))
         .page-header-with-back .page-header-end {
         flex: 1 1 auto;
         width: 100%;
     }
 
+    html.has-cached-kid-switcher body:is(.parent-admin-page, .point-log-page, .kid-rewards-page)
+        .page-header-with-back .page-header-actions,
     body:is(.parent-admin-page, .point-log-page, .kid-rewards-page):has(.kid-avatar-switcher:not(.hidden))
         .page-header-with-back .page-header-actions {
         margin-left: auto;

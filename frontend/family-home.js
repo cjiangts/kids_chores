@@ -29,6 +29,7 @@ async function bootFamilyHome() {
         const kids = boundKid ? [boundKid] : await fetchJson(`${API_BASE}/kids?view=family_home`, { signal: controller.signal });
         if (familyHomeLoggingOut) return;
         currentKids = Array.isArray(kids) ? kids : [];
+        if (!boundKid) window.FamilyKidsCache.write(currentKids);
         renderBubbles();
     } catch (error) {
         if (familyHomeLoggingOut || error?.name === 'AbortError') return;
@@ -91,6 +92,7 @@ async function refreshFamilyHomeSnapshot() {
     try {
         const boundKid = await window.OfflineEntry.getBoundKid();
         currentKids = boundKid ? [boundKid] : await fetchJson(`${API_BASE}/kids?view=family_home`);
+        if (!boundKid) window.FamilyKidsCache.write(currentKids);
     } finally { familyHomeRefreshing = false; }
 }
 

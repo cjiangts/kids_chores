@@ -31,6 +31,12 @@ const kidRewardsDayNavigation = window.DayNavigation.create('kidRewards', {
     onSelect: (day) => selectHistoryDay(day),
 });
 kidRewardsDayNavigation.showLoading(requestedHistoryDayKey);
+const cachedRoster = window.FamilyKidsCache?.read();
+if (cachedRoster) {
+    kids = cachedRoster;
+    selectedKidId = initialKidId();
+    renderKids();
+}
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -291,6 +297,10 @@ function renderKids() {
             if (!kidId || kidId === selectedKidId) return;
             selectedKidId = kidId;
             syncSelectedKidNavigation();
+            if (!selectedHistoryDayKey) {
+                renderKids();
+                return;
+            }
             showError('');
             try {
                 if (await loadPointsForSelectedKid()) render();
@@ -431,9 +441,9 @@ async function loadRacePoints() {
 
 async function loadInitialData() {
     showError('');
-    const kidsData = await fetchJson(`${API_BASE}/kids?view=reward_nav`);
+    const kidsData = await window.FamilyKidsCache.load(fetchJson);
     kids = Array.isArray(kidsData) ? kidsData : [];
-    selectedKidId = initialKidId();
+    selectedKidId = kids.some((kid) => String(kid.id) === selectedKidId) ? selectedKidId : initialKidId();
     syncSelectedKidNavigation();
     selectedHistoryDayKey = requestedHistoryDayKey || dayKey(new Date(), selectedFamilyTimezone());
     if (selectedKidId && selectedHistoryDayKey) {

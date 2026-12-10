@@ -58,6 +58,12 @@ const pointLogDayNavigation = window.DayNavigation.create('pointLog', {
     onSelect: (day) => selectHistoryDay(day),
 });
 pointLogDayNavigation.showLoading(requestedHistoryDayKey);
+const cachedRoster = window.FamilyKidsCache?.read();
+if (cachedRoster) {
+    kids = cachedRoster;
+    selectedKidId = initialKidId();
+    renderKids();
+}
 
 function escapeHtml(value) {
     return String(value || '')
@@ -407,6 +413,10 @@ function renderKids() {
             if (!kidId || kidId === selectedKidId) return;
             selectedKidId = kidId;
             syncSelectedKidNavigation();
+            if (!selectedHistoryDayKey) {
+                renderKids();
+                return;
+            }
             clearDraft();
             showError('');
             try {
@@ -709,12 +719,12 @@ window.addEventListener('popstate', () => {
 async function loadInitialData() {
     showError('');
     const [kidsData, rulesData] = await Promise.all([
-        fetchJson(`${API_BASE}/kids?view=reward_nav`),
+        window.FamilyKidsCache.load(fetchJson),
         fetchJson(`${API_BASE}/points/rules?includeInactive=1`),
     ]);
     kids = Array.isArray(kidsData) ? kidsData : [];
     rules = Array.isArray(rulesData.rules) ? rulesData.rules : [];
-    selectedKidId = initialKidId();
+    selectedKidId = kids.some((kid) => String(kid.id) === selectedKidId) ? selectedKidId : initialKidId();
     selectedLogKidIds = new Set();
     activeRewardType = defaultRewardTypeFromRules();
     syncSelectedKidNavigation();

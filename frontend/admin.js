@@ -86,6 +86,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     await window.OfflineParentClient?.ready;
     if (window.OfflineParentClient?.blocked) return;
     if (!window.OfflineParentClient?.active) window.AdminHomeDay?.showLoading();
+    const roster = !window.OfflineParentClient?.active && window.FamilyKidsCache?.read();
+    if (roster) {
+        ensureSelectedAdminKidId(roster);
+        renderAdminKidTabs(roster);
+    }
     if (typeof window.hydrateIcons === 'function') {
         window.hydrateIcons(document);
     }
@@ -197,6 +202,9 @@ function readKidsFromParentNavigationCache() {
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (String(parsed?.familyId || '').trim() !== familyId) return null;
+        const roster = window.FamilyKidsCache?.read();
+        if (roster && (roster.length !== parsed?.kids?.length
+            || roster.some((kid) => !parsed.kids.some((item) => String(item.id) === String(kid.id))))) return null;
         const cachedAtMs = Number(parsed?.cachedAtMs || 0);
         if (!Number.isFinite(cachedAtMs) || cachedAtMs <= 0) return null;
         if ((Date.now() - cachedAtMs) > PARENT_NAV_CACHE_TTL_MS) return null;
@@ -215,7 +223,14 @@ function readKidsFromParentNavigationCache() {
             : {};
         adminOffAppRuleCatalog = Array.isArray(parsed?.pointRuleCatalog) ? parsed.pointRuleCatalog : [];
         return Array.isArray(parsed?.kids)
-            ? parsed.kids.map((kid) => today ? { ...kid, todayDate: today } : kid)
+            ? parsed.kids.map((kid) => {
+                const profile = roster?.find((item) => String(item.id) === String(kid.id));
+                return {
+                    ...kid,
+                    ...(profile ? { name: profile.name, avatarUrl: profile.avatarUrl } : {}),
+                    ...(today ? { todayDate: today } : {}),
+                };
+            })
             : null;
     } catch (error) {
         return null;
@@ -385,6 +400,7 @@ async function loadKids(options = {}) {
         adminCategoryMetaByKey = buildCategoryMetaByKey(categoryData.categories);
         adminOffAppRuleCatalog = normalizeAdminOffAppRuleCatalog(pointRulesData.rules);
         currentKids = Array.isArray(kids) ? kids : [];
+        if (!window.OfflineParentClient?.active) window.FamilyKidsCache?.write(currentKids);
         window.AdminHomeDay?.update(currentKids[0]);
         kidsLoaded = true;
         if (!window.OfflineParentClient?.active) cacheKidsForParentNavigation(currentKids);
@@ -443,6 +459,7 @@ async function selectAdminHomeDay(day, { updateUrl = true } = {}) {
         const kids = await response.json();
         if (version !== adminDayVersion) return;
         apply(kids);
+        window.FamilyKidsCache?.write(currentKids);
         cacheKidsForParentNavigation(currentKids);
         void prefetchPreviousAdminDay(currentKids);
     } catch (error) {
@@ -524,6 +541,7 @@ async function deleteKid(kidId, kidName) {
         );
         if (result.cancelled) return;
         if (!result.ok) throw new Error(result.error || 'Failed to delete kid.');
+        window.FamilyKidsCache?.invalidate();
         await loadKids();
     } catch (error) {
         console.error('Error deleting kid:', error);
@@ -779,6 +797,10 @@ function renderAdminKidTabs(kids) {
                 selectedAdminKidId = kidId;
                 inAppUnaddedExpanded = false;
                 persistLastViewedKidId(kidId);
+                if (!kidsLoaded) {
+                    renderAdminKidTabs(kids);
+                    return;
+                }
                 renderMatrix();
             },
         });

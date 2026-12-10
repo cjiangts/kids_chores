@@ -128,7 +128,7 @@ def get_kids():
         if view in ('family_home', 'reward_nav'):
             # Include the lightweight offline reservation, without dashboard stats.
             from src.services.offline.repository import current as current_offline_package
-            timezone_fields = {'familyTimezone': metadata.get_family_timezone(family_id)} if view == 'reward_nav' else {}
+            timezone_fields = {'familyTimezone': metadata.get_family_timezone(family_id)}
             offline_by_kid = {}
             for kid in kids:
                 package = current_offline_package(kid)
