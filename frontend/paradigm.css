@@ -618,12 +618,13 @@ body select {
     box-shadow: 0 1px 2px rgba(82, 71, 198, 0.28);
 }
 
-/* Day paging on a gradient page, without a date picker. */
+/* Reserve the date column so paging arrows stay put as the label changes. */
 .paradigm-day-nav {
-    display: flex;
+    display: grid;
+    grid-template-columns: 35px minmax(0, 16rem) 35px;
     align-items: center;
     justify-content: center;
-    gap: clamp(0.5rem, 3vw, 1.5rem);
+    gap: 0.25rem;
     color: #fff;
 }
 
@@ -653,7 +654,9 @@ body select {
 }
 
 .paradigm-day-nav-label {
-    display: inline-flex;
+    display: flex;
+    width: 100%;
+    box-sizing: border-box;
     align-items: center;
     justify-content: center;
     gap: 0.52rem;
@@ -670,6 +673,17 @@ body select {
 
 .paradigm-day-picker {
     position: relative;
+    min-width: 0;
+}
+
+.paradigm-day-nav-label > [data-icon] {
+    flex-shrink: 0;
+}
+
+.paradigm-day-nav-label > [aria-live] {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
 .paradigm-calendar {
@@ -729,15 +743,41 @@ body select {
     cursor: default;
 }
 
-.paradigm-calendar-grid > button.needs-review::after {
-    content: '';
+.paradigm-calendar-day-markers {
     position: absolute;
     bottom: 5px;
-    left: calc(50% - 2.5px);
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 3px;
+    pointer-events: none;
+}
+
+.paradigm-calendar-dot {
+    display: inline-block;
     width: 5px;
     height: 5px;
+    flex: 0 0 5px;
     border-radius: 50%;
+}
+
+.paradigm-calendar-dot.review {
     background: #655df0;
+}
+
+.paradigm-calendar-dot.lost {
+    background: #ed4264;
+}
+
+.paradigm-calendar-dot.redeemed {
+    background: #eab128;
+}
+
+.paradigm-calendar-legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    margin-right: 0.75rem;
 }
 
 .paradigm-calendar > small {

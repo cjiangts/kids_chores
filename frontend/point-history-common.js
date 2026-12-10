@@ -74,42 +74,6 @@
         return addDaysToDayKey(dayKey, -mondayOffset);
     }
 
-    function weekDayKeysForSelectedDay(selectedDayKey) {
-        const mondayKey = weekStartKey(selectedDayKey);
-        if (!mondayKey) return [];
-        return Array.from({ length: 7 }, (_, index) => addDaysToDayKey(mondayKey, index));
-    }
-
-    function weekLabel(selectedDayKey, timezone) {
-        const selectedStart = weekStartKey(selectedDayKey);
-        const currentStart = weekStartKey(dateKeyInTimezone(new Date(), timezone));
-        const diffWeeks = Math.round(daysBetweenDayKeys(selectedStart, currentStart) / 7);
-        if (diffWeeks === 0) return 'This week';
-        if (diffWeeks === 1) return 'Last week';
-        if (diffWeeks > 1) return `-${diffWeeks} weeks`;
-        return `+${Math.abs(diffWeeks)} weeks`;
-    }
-
-    function compactDayLabel(dayKey, timezone) {
-        const date = dateFromDayKey(dayKey);
-        if (!date) return '';
-        const todayKey = dateKeyInTimezone(new Date(), timezone);
-        const dateLabel = date.toLocaleDateString([], {
-            timeZone: 'UTC',
-            weekday: 'short',
-            month: 'short',
-            day: 'numeric',
-        });
-        return dayKey === todayKey ? `Today · ${dateLabel}` : dateLabel;
-    }
-
-    function daysBetweenDayKeys(fromKey, toKey) {
-        const from = dateFromDayKey(fromKey);
-        const to = dateFromDayKey(toKey);
-        if (!from || !to) return 0;
-        return Math.round((to.getTime() - from.getTime()) / 86400000);
-    }
-
     function formatHistoryTime(value, timezone) {
         const date = parseHistoryDate(value);
         if (Number.isNaN(date.getTime())) return '';
@@ -185,25 +149,6 @@
         saveButton.disabled = !noteChanged && !pointsChanged;
     }
 
-    function bindWeekNavigation(container) {
-        if (!container || container.dataset.pointHistoryWeekNavBound) return;
-        container.dataset.pointHistoryWeekNavBound = '1';
-        container.addEventListener('click', (event) => {
-            const button = event.target.closest('.point-week-nav-btn[data-history-week-anchor]');
-            if (!button) return;
-            const anchorDayKey = String(button.dataset.historyWeekAnchor || '').trim();
-            if (!anchorDayKey) return;
-            event.preventDefault();
-            event.stopPropagation();
-            container.dataset.pointHistoryWeekAnchorDayKey = anchorDayKey;
-            render(container, {
-                ...(container.__pointHistoryLastOptions || {}),
-                weekAnchorDayKey: anchorDayKey,
-            });
-            container.__pointHistoryLastOptions?.onWeekChange?.(anchorDayKey, weekStartKey(anchorDayKey));
-        });
-    }
-
     function historyIconHtml(rule, delta) {
         const triggerKey = String(rule?.triggerKey || '').trim();
         if (rule?.ruleKind === 'in_app_chore' && triggerKey && typeof window.subjectIcon === 'function') {
@@ -236,9 +181,6 @@
             earned: 0,
             lost: 0,
             spent: 0,
-            wins: 0,
-            losses: 0,
-            redeemed: 0,
         };
     }
 
@@ -248,73 +190,17 @@
             const isRedeemed = isRedeemedRewardKind(event?.rule?.ruleKind);
             if (isRedeemed) {
                 summary.spent += delta;
-                summary.redeemed += 1;
             } else if (delta > 0) {
                 summary.earned += delta;
-                summary.wins += 1;
             } else if (delta < 0) {
                 summary.lost += delta;
-                summary.losses += 1;
             }
             return summary;
         }, emptyPointSummary());
     }
 
-    function summaryTotal(summary) {
-        return (Number.parseInt(summary?.earned, 10) || 0)
-            + (Number.parseInt(summary?.lost, 10) || 0)
-            + (Number.parseInt(summary?.spent, 10) || 0);
-    }
-
-    function signedZero(value, direction) {
-        const amount = Number.parseInt(value, 10) || 0;
-        if (amount === 0) return direction === 'negative' ? '-0' : '+0';
-        return formatDelta(amount);
-    }
-
-    function plural(value, singular, pluralLabel) {
-        const count = Number.parseInt(value, 10) || 0;
-        return `${count} ${count === 1 ? singular : pluralLabel}`;
-    }
-
-    function valueClassForSummary(summary) {
-        const total = summaryTotal(summary);
-        if (total > 0) return 'positive';
-        if (total < 0) return summary.spent < 0 && summary.lost === 0 ? 'redeemed' : 'negative';
-        return summary.redeemed > 0 ? 'redeemed' : 'neutral';
-    }
-
-    function daySummariesForWeek(events, anchorDayKey, timezone, mode) {
-        const result = new Map();
-        events.forEach((event) => {
-            if (!shouldIncludeEvent(event, mode)) return;
-            if (!isEventInWeek(event, anchorDayKey, timezone)) return;
-            const dayKey = dateKeyInTimezone(parseHistoryDate(event.createdAt), timezone);
-            if (!dayKey) return;
-            if (!result.has(dayKey)) result.set(dayKey, []);
-            result.get(dayKey).push(event);
-        });
-        return new Map(Array.from(result.entries()).map(([dayKey, dayEvents]) => [dayKey, pointSummaryForEvents(dayEvents)]));
-    }
-
-    function renderSummaryBar(summary) {
-        const parts = [
-            ['earned', Math.max(0, Number.parseInt(summary?.earned, 10) || 0)],
-            ['lost', Math.abs(Math.min(0, Number.parseInt(summary?.lost, 10) || 0))],
-            ['spent', Math.abs(Math.min(0, Number.parseInt(summary?.spent, 10) || 0))],
-        ].filter(([, value]) => value > 0);
-        const total = parts.reduce((sum, [, value]) => sum + value, 0);
-        if (!total) {
-            return '<span class="point-week-day-bar empty" aria-hidden="true"><span></span></span>';
-        }
-        return `
-            <span class="point-week-day-bar" aria-hidden="true">
-                ${parts.map(([key, value]) => `<span class="point-week-day-bar-segment ${escapeHtml(key)}" style="flex-basis: ${escapeHtml(`${Math.max(10, Math.round((value / total) * 100))}%`)}"></span>`).join('')}
-            </span>
-        `;
-    }
-
-    function renderMetricCard(kind, iconName, label, value, valueDirection) {
+    function renderMetricCard(kind, label, value) {
+        const isZero = Number(value) === 0;
         const reportRuleIds = { earned: -2, lost: -3, spent: -4 };
         const reportHref = `/point-activity-report.html?ruleId=${reportRuleIds[kind]}`;
         const isKidMode = window.KidAppNavigation?.getMode?.() === 'kid'
@@ -324,95 +210,10 @@
             ? 'aria-label="Point summary"'
             : `href="${escapeHtml(reportHref)}" aria-label="View all ${escapeHtml(label.toLowerCase())} activity"`;
         return `
-            <${tagName} class="point-week-metric ${escapeHtml(kind)}${isKidMode ? ' is-readonly' : ''}" ${attributes}>
-                <span class="point-week-metric-icon">${icon(iconName, { size: 20, strokeWidth: 2.4 })}</span>
-                <span class="point-week-metric-label">${escapeHtml(label)}</span>
-                <span class="point-week-metric-value">${escapeHtml(signedZero(value, valueDirection))}</span>
+            <${tagName} class="point-day-metric ${escapeHtml(kind)}${isKidMode ? ' is-readonly' : ''}${isZero ? ' is-zero' : ''}" ${attributes}>
+                <span class="point-day-metric-label">${escapeHtml(label)}</span>
+                ${isZero ? '' : `<span class="point-day-metric-value">${escapeHtml(formatDelta(value))}</span>`}
             </${tagName}>
-        `;
-    }
-
-    function renderDaySummary(summary, dayKey, timezone) {
-        const label = compactDayLabel(dayKey, timezone);
-        const isToday = label.startsWith('Today · ');
-        const dateLabel = isToday ? label.slice('Today · '.length) : label;
-        const parts = [
-            { className: 'positive', value: Number(summary?.earned) || 0, text: `${signedZero(summary?.earned, 'positive')} earned` },
-            { className: 'negative', value: Number(summary?.lost) || 0, text: `${signedZero(summary?.lost, 'negative')} lost` },
-            { className: 'redeemed', value: Number(summary?.spent) || 0, text: `${signedZero(summary?.spent, 'negative')} spent` },
-        ].filter((part) => part.value !== 0);
-        return `
-            <div class="point-day-summary" aria-live="polite">
-                <div class="point-day-summary-line">
-                    ${isToday ? `<span class="point-day-summary-today">Today</span><span> · ${escapeHtml(dateLabel)}${parts.length ? ':' : ''}</span>` : `<span>${escapeHtml(parts.length ? `${dateLabel}:` : dateLabel)}</span>`}
-                    ${parts.map((part, index) => `${index ? '<span aria-hidden="true">•</span>' : ''}<span class="${part.className}">${escapeHtml(part.text)}</span>`).join('')}
-                </div>
-            </div>
-        `;
-    }
-
-    function renderWeekHero(events, anchorDayKey, activeDayKey, timezone, mode) {
-        const weekEvents = events.filter((event) => shouldIncludeEvent(event, mode) && isEventInWeek(event, anchorDayKey, timezone));
-        const summariesByDay = daySummariesForWeek(events, anchorDayKey, timezone, mode);
-        const weekSummary = pointSummaryForEvents(weekEvents);
-        const selectedWeekStart = weekStartKey(anchorDayKey);
-        const todayDayKey = dateKeyInTimezone(new Date(), timezone);
-        const currentWeekStart = weekStartKey(todayDayKey);
-        const canGoNext = selectedWeekStart && currentWeekStart
-            ? daysBetweenDayKeys(selectedWeekStart, currentWeekStart) > 0
-            : false;
-        const previousWeekDayKey = addDaysToDayKey(anchorDayKey, -7);
-        const nextWeekDayKey = addDaysToDayKey(anchorDayKey, 7);
-        const labelText = weekLabel(anchorDayKey, timezone);
-        const mondayDate = dateFromDayKey(selectedWeekStart);
-        const mondayLabel = mondayDate
-            ? mondayDate.toLocaleDateString([], { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
-            : '';
-        const activeSummary = activeDayKey ? (summariesByDay.get(activeDayKey) || emptyPointSummary()) : null;
-        return `
-            <section class="point-week-hero" aria-label="${escapeHtml(labelText)} point summary">
-                <div class="point-week-hero-top">
-                    <div class="point-week-title-card">
-                        <span class="point-week-nav" aria-label="Week navigation">
-                            <button type="button" class="paradigm-arrow-btn point-week-nav-btn" data-history-week-anchor="${escapeHtml(previousWeekDayKey)}" aria-label="Previous week" title="Previous week">${icon('chevron-left', { size: 16, strokeWidth: 2.9 })}</button>
-                            <span class="point-week-title">
-                                <span class="point-week-title-offset">${escapeHtml(labelText)}</span>
-                                <span class="point-week-title-date">${escapeHtml(mondayLabel)}</span>
-                            </span>
-                            <button type="button" class="paradigm-arrow-btn point-week-nav-btn" data-history-week-anchor="${escapeHtml(nextWeekDayKey)}" aria-label="Next week" title="Next week" ${canGoNext ? '' : 'disabled'}>${icon('chevron-right', { size: 16, strokeWidth: 2.9 })}</button>
-                        </span>
-                    </div>
-                    ${renderMetricCard('earned', 'thumbs-up', 'Earned', weekSummary.earned, 'positive')}
-                    ${renderMetricCard('lost', 'thumbs-down', 'Lost', weekSummary.lost, 'negative')}
-                    ${renderMetricCard('spent', 'gift', 'Spent', weekSummary.spent, 'negative')}
-                </div>
-                <div class="point-week-days" role="tablist" aria-label="${escapeHtml(labelText)} days">
-                    ${weekDayKeysForSelectedDay(anchorDayKey).map((dayKey) => {
-            const day = dateFromDayKey(dayKey);
-            const summary = summariesByDay.get(dayKey) || emptyPointSummary();
-            const total = summaryTotal(summary);
-            const hasEvents = summariesByDay.has(dayKey);
-            const isActive = Boolean(activeDayKey) && dayKey === activeDayKey;
-            const isToday = dayKey === todayDayKey;
-            const valueClass = hasEvents ? valueClassForSummary(summary) : 'empty';
-            const value = !hasEvents ? '-' : (total === 0 ? '0' : formatDelta(total));
-            return `
-                <button
-                    type="button"
-                    class="point-week-day${isActive ? ' active' : ''}${isToday ? ' is-today' : ''}"
-                    role="tab"
-                    aria-selected="${isActive ? 'true' : 'false'}"
-                    data-history-day="${escapeHtml(dayKey)}"
-                >
-                    <span class="point-week-day-name">${escapeHtml(day ? day.toLocaleDateString([], { timeZone: 'UTC', weekday: 'short' }) : '')}</span>
-                    <span class="point-week-day-total ${valueClass}">${escapeHtml(value)}</span>
-                    ${renderSummaryBar(summary)}
-                </button>
-            `;
-        }).join('')}
-                </div>
-                ${activeSummary ? renderDaySummary(activeSummary, activeDayKey, timezone) : ''}
-            </section>
         `;
     }
 
@@ -525,7 +326,6 @@
         const timezone = String(container?.__pointHistoryLastOptions?.familyTimezone || '').trim();
         const dayKey = dateKeyInTimezone(parseHistoryDate(draft?.createdAt), timezone);
         if (!dayKey) return;
-        container.dataset.pointHistoryWeekAnchorDayKey = dayKey;
         container.dispatchEvent(new CustomEvent('point-history-active-day-change', {
             bubbles: true,
             detail: { dayKey },
@@ -784,18 +584,9 @@
         });
     }
 
-    function isEventInWeek(event, weekAnchorDayKey, timezone) {
-        const eventDayKey = dateKeyInTimezone(parseHistoryDate(event?.createdAt), timezone);
-        const weekStart = weekStartKey(weekAnchorDayKey);
-        if (!eventDayKey || !weekStart) return false;
-        const diff = daysBetweenDayKeys(weekStart, eventDayKey);
-        return diff >= 0 && diff < 7;
-    }
-
     function render(container, options) {
         if (!container) return '';
         const opts = options || {};
-        bindWeekNavigation(container);
         bindEditing(container);
         container.__pointHistoryLastOptions = opts;
         const selectedKidId = String(opts.selectedKidId || '').trim();
@@ -816,15 +607,7 @@
             : '';
         const requestedActiveDayKey = draftDayKey || String(opts.selectedDayKey || '').trim();
         const todayDayKey = dateKeyInTimezone(new Date(), timezone);
-        const requestedAnchorDayKey = draftDayKey || String(opts.weekAnchorDayKey || container.dataset.pointHistoryWeekAnchorDayKey || '').trim();
-        const anchorDayKey = requestedAnchorDayKey || requestedActiveDayKey || todayDayKey;
-        if (anchorDayKey) {
-            container.dataset.pointHistoryWeekAnchorDayKey = anchorDayKey;
-        }
-        opts.onWeekRendered?.(anchorDayKey, weekStartKey(anchorDayKey));
-        const weekDayKeys = weekDayKeysForSelectedDay(anchorDayKey);
-        const activeDayKey = weekDayKeys.includes(requestedActiveDayKey) ? requestedActiveDayKey : anchorDayKey;
-        const displayedActiveDayKey = weekDayKeys.includes(activeDayKey) ? activeDayKey : '';
+        const displayedActiveDayKey = requestedActiveDayKey || todayDayKey;
         const showDelete = opts.showDelete !== false;
         const mode = opts.mode === 'redeemed' ? 'redeemed' : (opts.mode === 'all' ? 'all' : 'points');
         if (!selectedKidId) {
@@ -834,12 +617,12 @@
         const scopedEvents = sortEvents(events.filter((event) => shouldIncludeEvent(event, mode)), opts.sortOrder);
         let selectedEvents = displayedActiveDayKey
             ? scopedEvents.filter((event) => dateKeyInTimezone(parseHistoryDate(event.createdAt), timezone) === displayedActiveDayKey)
-            : scopedEvents.filter((event) => isEventInWeek(event, anchorDayKey, timezone));
+            : [];
         const draftEvent = timeDraft?.eventId
             ? scopedEvents.find((event) => Number.parseInt(event?.eventId, 10) === timeDraft.eventId)
             : null;
         if (draftEvent && !selectedEvents.some((event) => Number.parseInt(event?.eventId, 10) === timeDraft.eventId)) {
-            selectedEvents = sortEventsNewestFirst([...selectedEvents, draftEvent]);
+            selectedEvents = sortEvents([...selectedEvents, draftEvent], opts.sortOrder);
         }
         const rowOpts = timeDraft?.eventId
             ? { ...opts, timeEditEventId: timeDraft.eventId, timeDraft }
@@ -857,14 +640,42 @@
                 <div class="point-empty">${escapeHtml(opts.emptyDay || 'No point events for this day.')}</div>
             </section>
         `;
-        container.innerHTML = `${renderWeekHero(scopedEvents, anchorDayKey, displayedActiveDayKey, timezone, mode)}${selectedListHtml}`;
+        const summary = pointSummaryForEvents(selectedEvents);
+        const hero = `<section class="point-day-metrics" aria-label="Daily point summary">
+            ${renderMetricCard('earned', 'Earned', summary.earned)}
+            ${renderMetricCard('lost', 'Lost', summary.lost)}
+            ${renderMetricCard('spent', 'Spent', summary.spent)}
+        </section>`;
+        container.innerHTML = `${hero}${selectedListHtml}`;
         if (typeof window.hydrateIcons === 'function') {
             window.hydrateIcons(container);
         }
         return displayedActiveDayKey;
     }
 
+    function eventsWithBalance(points, rewardBucket = '') {
+        const buckets = points?.dayRewardBucketTotals || points?.rewardBucketTotals || {};
+        const bucket = String(rewardBucket || Object.keys(buckets)[0] || '').trim().toLowerCase();
+        const entry = Object.entries(buckets).find(([key]) => key.trim().toLowerCase() === bucket)?.[1];
+        const closingBalance = bucket ? (entry?.totalPoints ?? entry ?? 0) : (points?.dayClosingBalance ?? points?.totalPoints);
+        let balance = Number.parseInt(closingBalance, 10) || 0;
+        return [...(Array.isArray(points?.events) ? points.events : [])]
+            .filter((event) => !isRedeemedRewardKind(event?.rule?.ruleKind)
+                || String(event?.rule?.rewardType || '').trim().toLowerCase() === bucket)
+            .sort((a, b) => {
+                const difference = parseHistoryDate(b?.createdAt).getTime() - parseHistoryDate(a?.createdAt).getTime();
+                return difference || ((Number.parseInt(b?.eventId, 10) || 0) - (Number.parseInt(a?.eventId, 10) || 0));
+            })
+            .map((event) => {
+                const result = { ...event, balanceAfter: balance };
+                balance -= Number.parseInt(event?.pointsDelta, 10) || 0;
+                return result;
+            }).reverse();
+    }
+
     window.PointHistoryCommon = {
+        eventsWithBalance,
+        weekStartKey,
         dateKeyInTimezone,
         localDayKey,
         render,

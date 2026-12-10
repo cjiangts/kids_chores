@@ -4,6 +4,7 @@
     flex-direction: column;
 }
 
+.kid-rewards-page #kidRewardsDayNav { order: -1; }
 .kid-rewards-page #kidRewardsError { order: 0; }
 .kid-rewards-page .point-history-section { order: 1; }
 .kid-rewards-page .kid-rewards-race-section { order: 2; }
@@ -12,7 +13,7 @@
     .kid-rewards-page .point-log-layout {
         display: grid;
         grid-template-columns: minmax(0, 1.35fr) minmax(24rem, 1fr);
-        grid-template-areas: 'history race';
+        grid-template-areas: 'day day' 'history race';
         align-items: start;
         gap: var(--section-stack-gap);
         max-width: 86rem;
@@ -21,10 +22,12 @@
 
     .kid-rewards-page .point-log-layout:has(#kidRewardsError:not(.hidden)) {
         grid-template-areas:
+            'day day'
             'error error'
             'history race';
     }
 
+    .kid-rewards-page #kidRewardsDayNav { grid-area: day; margin-bottom: 0; }
     .kid-rewards-page #kidRewardsError { grid-area: error; }
 
     .kid-rewards-page .point-history-section {
@@ -82,24 +85,6 @@
 .kid-rewards-mini-racer > span:last-child { min-width: 0; }
 .kid-rewards-mini-racer b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.76rem; }
 .kid-rewards-mini-racer em { --p-pill-height: 1.22rem; --p-pill-font-size: 0.65rem; --p-pill-font-weight: 680; display: inline-flex; max-width: 100%; margin-top: 0.08rem; padding-inline: 0.32rem; font-size: 0.65rem; }
-.kid-rewards-page .point-history-group {
-    gap: 0.08rem;
-}
-
-.kid-rewards-page .point-history-row {
-    padding-block: 0.22rem;
-}
-
-@media (max-width: 899px) {
-    /* Keep an activity's change and resulting balance together on one line. */
-    .kid-rewards-page .point-history-metrics {
-        flex-direction: row;
-        align-items: center;
-        gap: 0.28rem;
-        white-space: nowrap;
-    }
-}
-
 @media (max-width: 700px) {
     .kid-rewards-race-heading { align-items: flex-start; }
     .kid-rewards-week-controls { gap: 0.22rem; }

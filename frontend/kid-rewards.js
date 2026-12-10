@@ -1,6 +1,4 @@
 const API_BASE = `${window.location.origin}/api`;
-const DEFAULT_POINT_HISTORY_LIMIT = 500;
-const RACE_POINT_HISTORY_LIMIT = 5000;
 
 const kidRewardAvatarSwitcher = document.getElementById('kidRewardAvatarSwitcher');
 const kidRewardsError = document.getElementById('kidRewardsError');
@@ -14,16 +12,27 @@ const params = new URLSearchParams(window.location.search);
 const requestedKidId = String(params.get('id') || params.get('kidId') || '').trim();
 const requestedHistoryDayKey = /^\d{4}-\d{2}-\d{2}$/.test(String(params.get('day') || '')) ? String(params.get('day')) : '';
 const requestedHistoryEventId = Number.parseInt(params.get('eventId') || '', 10);
-// A calendar link can point to an event older than the normal recent-history window.
-const POINT_HISTORY_LIMIT = requestedHistoryEventId > 0 ? 5000 : DEFAULT_POINT_HISTORY_LIMIT;
 
 let kids = [];
 let selectedKidId = '';
 let pointData = { totalPoints: 0, events: [] };
-let pointDataByKid = new Map();
+const pointDataByKid = new Map();
 let selectedHistoryDayKey = '';
-let selectedRaceWeekStart = '';
 let raceLoading = true;
+let raceLoadError = false;
+const kidRewardsDayNavigation = window.DayNavigation.create('kidRewards', {
+    loadPointMarkers(kidId, month) {
+        return fetchJson(`${API_BASE}/kids/${encodeURIComponent(kidId)}/points/calendar?month=${month}`);
+    },
+    onSelect(day) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('id', selectedKidId);
+        if (day === dayKey(new Date(), selectedFamilyTimezone())) url.searchParams.delete('day');
+        else url.searchParams.set('day', day);
+        url.searchParams.delete('eventId');
+        window.location.assign(url.href);
+    },
+});
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -62,10 +71,7 @@ function parseDate(value) {
 }
 
 function dayKey(date, timezone) {
-    if (!(date instanceof Date) || Number.isNaN(date.getTime())) return '';
-    const parts = new Intl.DateTimeFormat('en-CA', { timeZone: timezone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(date);
-    const map = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-    return `${map.year}-${map.month}-${map.day}`;
+    return window.PointHistoryCommon.dateKeyInTimezone(date, timezone);
 }
 
 function dateFromKey(key) {
@@ -81,10 +87,7 @@ function addDays(key, days) {
 }
 
 function weekStart(key) {
-    const date = dateFromKey(key);
-    if (!date) return '';
-    date.setUTCDate(date.getUTCDate() + (date.getUTCDay() === 0 ? -6 : 1 - date.getUTCDay()));
-    return dayKey(date, 'UTC');
+    return window.PointHistoryCommon.weekStartKey(key);
 }
 
 function weekLabel(startKey) {
@@ -126,18 +129,9 @@ function formatPercent(value) { return `${Math.abs(Math.round(Number(value) || 0
 function sameStatValue(a, b) { return Math.abs((Number(a) || 0) - (Number(b) || 0)) < 0.0001; }
 function racePillClass(theme) { return theme === 'lost' || theme === 'closest' ? 'negative' : 'positive'; }
 
-function balanceAtWeekEnd(points, endKey, timezone) {
-    const [bucket, bucketEntry] = Object.entries(points?.rewardBucketTotals || {})[0] || [];
-    const normalizedBucket = String(bucket || '').trim().toLowerCase();
-    const currentTotal = Number.parseInt(bucketEntry?.totalPoints, 10);
-    if (!normalizedBucket || !Number.isFinite(currentTotal)) return Number.parseInt(points?.totalPoints, 10) || 0;
-    const laterDelta = (points?.events || []).reduce((sum, event) => {
-        const eventKey = dayKey(parseDate(event?.createdAt), timezone);
-        if (!eventKey || eventKey < endKey) return sum;
-        const rewardType = String(event?.rule?.rewardType || '').trim().toLowerCase();
-        return rewardType && rewardType !== normalizedBucket ? sum : sum + (Number.parseInt(event?.pointsDelta, 10) || 0);
-    }, 0);
-    return currentTotal - laterDelta;
+function balanceAtWeekEnd(points) {
+    const [entry] = Object.values(points?.dayRewardBucketTotals || {});
+    return Number.parseInt(entry?.totalPoints ?? entry ?? points?.dayClosingBalance, 10) || 0;
 }
 
 function periodSummary(events, startKey, endKey, timezone) {
@@ -180,7 +174,7 @@ function rowsForRace(startKey, timezone) {
         const current = periodSummary(points.events, startKey, next, timezone);
         const last = periodSummary(points.events, previous, startKey, timezone);
         const ratio = (now, before) => before <= 0 ? (now > 0 ? 100 : 0) : (now / before) * 100;
-        return { kid, total: balanceAtWeekEnd(points, next, timezone), earned: current.earned, lost: current.lost, earnedRatio: ratio(current.earned, last.earned), lostRatio: ratio(current.lost, last.lost) };
+        return { kid, total: balanceAtWeekEnd(points), earned: current.earned, lost: current.lost, earnedRatio: ratio(current.earned, last.earned), lostRatio: ratio(current.lost, last.lost) };
     });
 }
 
@@ -235,30 +229,35 @@ function renderBalanceRaceBar(total, scale) {
     return `<i class="kid-rewards-balance-bar" style="${barStyle}" aria-hidden="true"><span class="${tone}" style="left:${left.toFixed(2)}%;width:${width.toFixed(2)}%"></span></i>`;
 }
 
-function renderRace(weekStartOverride = '') {
+function renderRace() {
     if (!kids.length) return;
-    if (raceLoading) {
-        kidRewardsBalanceRace.innerHTML = '<div class="kid-rewards-race-loading"><span class="app-spinner" aria-hidden="true"></span><span>Loading race…</span></div>';
-        kidRewardsRaceCards.innerHTML = '';
-        return;
-    }
     const timezone = selectedFamilyTimezone();
     const currentWeekStart = currentRaceWeekStart(timezone);
-    const raceWeekStart = weekStartOverride || selectedRaceWeekStart || currentWeekStart;
-    const rows = rowsForRace(raceWeekStart, timezone);
+    const raceWeekStart = weekStart(selectedHistoryDayKey) || currentWeekStart;
     const isCurrentWeek = raceWeekStart === currentWeekStart;
     kidRewardsRaceTitle.textContent = relativeWeekLabel(raceWeekStart, currentWeekStart);
     kidRewardsWeekMeta.textContent = weekLabel(raceWeekStart);
     kidRewardsDaysLeft.innerHTML = isCurrentWeek
         ? `<span class="icon" data-icon="calendar" data-icon-size="13" data-icon-stroke="2.2" aria-hidden="true"></span><span>${escapeHtml(weekTimeLeftLabel(new Date(), timezone))}</span>`
         : `<span class="icon" data-icon="circle-check" data-icon-size="13" data-icon-stroke="2.2" aria-hidden="true"></span><span>Completed</span>`;
+    hydrateIcons(kidRewardsDaysLeft);
+    if (raceLoading) {
+        kidRewardsBalanceRace.innerHTML = '<div class="kid-rewards-race-loading"><span class="app-spinner" aria-hidden="true"></span><span>Loading race…</span></div>';
+        kidRewardsRaceCards.innerHTML = '';
+        return;
+    }
+    if (raceLoadError) {
+        kidRewardsBalanceRace.innerHTML = '<div class="point-empty">Couldn’t load this week’s race. Please reload to retry.</div>';
+        kidRewardsRaceCards.innerHTML = '';
+        return;
+    }
+    const rows = rowsForRace(raceWeekStart, timezone);
     const sorted = [...rows].sort((a, b) => b.total - a.total);
     const raceScale = balanceRaceScale(sorted);
     const lead = sorted[0] && sorted[1] ? sorted[0].total - sorted[1].total : 0;
     kidRewardsBalanceRace.innerHTML = `<div class="kid-rewards-racer-list">${sorted.map((row, index) => `<div class="kid-rewards-racer-row">${avatar(row.kid, lead > 0 && index === 0)}<div class="kid-rewards-racer-meta"><b>${escapeHtml(row.kid.name)}</b><em class="point-rule-delta paradigm-pill balance">${escapeHtml(formatPoints(row.total))}</em></div>${renderBalanceRaceBar(row.total, raceScale)}</div>`).join('')}</div><div class="kid-rewards-race-lead"><strong>${lead > 0 ? `${escapeHtml(sorted[0].kid.name)} ${isCurrentWeek ? 'leads' : 'wins'}` : 'All tied'}</strong>${lead > 0 && isCurrentWeek ? `<span>by ${escapeHtml(formatPoints(lead))}</span>` : ''}</div>`;
     kidRewardsRaceCards.innerHTML = [renderRaceCard('earned', 'thumbs-up', 'Most earned this week', rows, (row) => row.earned, formatCompactSignedPoints), renderRaceCard('lost', 'thumbs-down', 'Fewest points lost', rows, (row) => row.lost, formatCompactLostPoints, false), renderRaceCard('improved', 'trending-up', 'Earned vs last week', rows, (row) => row.earnedRatio, formatPercent), renderRaceCard('closest', 'trending-down', 'Lost vs last week', rows, (row) => row.lostRatio, formatPercent, false)].join('');
     hydrateIcons(kidRewardsRaceCards);
-    hydrateIcons(kidRewardsDaysLeft);
 }
 
 function rememberedKidId() {
@@ -294,7 +293,6 @@ function renderKids() {
             if (!kidId || kidId === selectedKidId) return;
             selectedKidId = kidId;
             syncSelectedKidNavigation();
-            selectedHistoryDayKey = '';
             showError('');
             try {
                 await loadPointsForSelectedKid();
@@ -307,68 +305,23 @@ function renderKids() {
 }
 
 function renderHistory() {
+    kidRewardsDayNavigation.setKid({ id: selectedKidId });
     selectedHistoryDayKey = window.PointHistoryCommon.render(kidPointHistory, {
         selectedKidId,
-        events: kidActivityEventsWithBalance(),
+        events: window.PointHistoryCommon.eventsWithBalance(pointData),
         selectedDayKey: selectedHistoryDayKey,
         familyTimezone: selectedFamilyTimezone(),
         showDelete: false,
+        showRowActions: false,
         showBalance: true,
         highlightEventId: requestedHistoryEventId,
         mode: 'all',
         sortOrder: 'asc',
         emptyDay: 'No point activity for this day.',
-        onWeekChange: (anchorDayKey, nextWeekStart) => {
-            nextWeekStart = nextWeekStart || weekStart(anchorDayKey);
-            selectedRaceWeekStart = nextWeekStart;
-            renderRace(nextWeekStart);
-            window.requestAnimationFrame(() => renderRace(nextWeekStart));
-        },
-        onWeekRendered: (anchorDayKey, renderedWeekStart) => {
-            selectedRaceWeekStart = renderedWeekStart || weekStart(anchorDayKey);
-        },
     });
-}
-
-function currentRewardBucketEntry() {
-    const [bucket, entry] = Object.entries(pointData.rewardBucketTotals || {})
-        .find(([key]) => String(key || '').trim()) || [];
-    return {
-        bucket: String(bucket || '').trim().toLowerCase(),
-        balance: bucket ? Number.parseInt(entry?.totalPoints ?? entry ?? 0, 10) || 0 : Number.parseInt(pointData.totalPoints, 10) || 0,
-    };
-}
-
-function kidActivityEventsWithBalance() {
-    const events = Array.isArray(pointData.events) ? pointData.events : [];
-    const rewardBucket = currentRewardBucketEntry();
-    let balance = rewardBucket.balance;
-    return [...events]
-        .filter((event) => {
-            const rule = event?.rule || {};
-            return String(rule?.ruleKind || '') !== 'redeemed_reward'
-                || String(rule?.rewardType || '').trim().toLowerCase() === rewardBucket.bucket;
-        })
-        .sort((a, b) => {
-            const timeDiff = new Date(b?.createdAt || 0).getTime() - new Date(a?.createdAt || 0).getTime();
-            return timeDiff || ((Number.parseInt(b?.eventId, 10) || 0) - (Number.parseInt(a?.eventId, 10) || 0));
-        })
-        .map((event) => {
-            const delta = Number.parseInt(event?.pointsDelta, 10) || 0;
-            const result = { ...event, balanceAfter: balance };
-            balance -= delta;
-            return result;
-        });
-}
-
-function handleHistoryDayClick(event) {
-    const dayButton = event.target.closest('[data-history-day]');
-    if (!dayButton) return;
-    const nextDayKey = String(dayButton.dataset.historyDay || '');
-    if (!nextDayKey) return;
-    selectedHistoryDayKey = nextDayKey;
-    kidPointHistory.dataset.pointHistoryWeekAnchorDayKey = nextDayKey;
-    renderHistory();
+    if (selectedHistoryDayKey && selectedKidId) {
+        kidRewardsDayNavigation.update(selectedHistoryDayKey, dayKey(new Date(), selectedFamilyTimezone()));
+    }
 }
 
 function render() {
@@ -384,28 +337,29 @@ async function loadPointsForSelectedKid() {
         pointData = { totalPoints: 0, events: [] };
         return;
     }
-    const cached = pointDataByKid.get(selectedKidId);
-    const data = cached || await fetchJson(`${API_BASE}/kids/${encodeURIComponent(selectedKidId)}/points?limit=${POINT_HISTORY_LIMIT}`);
-    pointData = data || { totalPoints: 0, events: [] };
+    const day = selectedHistoryDayKey || dayKey(new Date(), selectedFamilyTimezone());
+    pointData = await fetchJson(`${API_BASE}/kids/${encodeURIComponent(selectedKidId)}/points?${new URLSearchParams({ day })}`);
     window.KidAppNavigation?.cacheKidAvatarPointData?.(selectedKidId, pointData);
 }
 
 async function loadRacePoints() {
-    const entries = await Promise.all(kids.map(async (kid) => {
-        try {
-            const data = await fetchJson(`${API_BASE}/kids/${encodeURIComponent(kid.id)}/points?limit=${RACE_POINT_HISTORY_LIMIT}`);
-            return [String(kid.id), data];
-        } catch (error) {
-            return null;
-        }
-    }));
-    entries.filter(Boolean).forEach(([kidId, data]) => {
-        const pointData = data || { totalPoints: 0, events: [] };
-        pointDataByKid.set(kidId, pointData);
-        window.KidAppNavigation?.cacheKidAvatarPointData?.(kidId, pointData);
-    });
-    raceLoading = false;
-    renderRace();
+    const week = weekStart(selectedHistoryDayKey);
+    try {
+        const entries = await Promise.all(kids.map(async (kid) => [
+            String(kid.id),
+            await fetchJson(`${API_BASE}/kids/${encodeURIComponent(kid.id)}/points?${new URLSearchParams({ week })}`),
+        ]));
+        entries.forEach(([kidId, data]) => {
+            pointDataByKid.set(kidId, data);
+            window.KidAppNavigation?.cacheKidAvatarPointData?.(kidId, data);
+        });
+        raceLoadError = false;
+    } catch (error) {
+        raceLoadError = true;
+    } finally {
+        raceLoading = false;
+        renderRace();
+    }
 }
 
 async function loadInitialData() {
@@ -414,9 +368,8 @@ async function loadInitialData() {
     kids = Array.isArray(kidsData) ? kidsData : [];
     selectedKidId = initialKidId();
     syncSelectedKidNavigation();
-    selectedHistoryDayKey = requestedHistoryDayKey;
+    selectedHistoryDayKey = requestedHistoryDayKey || dayKey(new Date(), selectedFamilyTimezone());
     await loadPointsForSelectedKid();
-    pointDataByKid.set(selectedKidId, pointData);
     render();
     loadRacePoints();
     if (requestedHistoryEventId > 0) {
@@ -425,11 +378,6 @@ async function loadInitialData() {
         });
     }
 }
-
-kidPointHistory?.addEventListener('click', (event) => {
-    if (event.target.closest('.point-week-nav-btn[data-history-week-anchor]')) return;
-    handleHistoryDayClick(event);
-});
 
 loadInitialData().catch((error) => {
     showError(error.message || 'Failed to load rewards.');

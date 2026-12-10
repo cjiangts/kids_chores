@@ -635,35 +635,79 @@ def update_point_event(kid_conn, event_id, *, points_delta, note=None, created_a
     return _event_row_to_payload(row)
 
 
-def list_point_events(kid_conn, shared_conn, family_id, *, limit=100):
+def list_point_events(kid_conn, shared_conn, family_id, *, limit=100, day_bounds=None):
     safe_limit = max(1, min(5000, int(limit or 100)))
+    day_filter = 'WHERE created_at >= ? AND created_at < ?' if day_bounds else ''
+    limit_clause = '' if day_bounds else 'LIMIT ?'
     rows = kid_conn.execute(
-        """
+        f"""
         SELECT event_id, rule_id, points_delta, note, created_at
         FROM point_event
+        {day_filter}
         ORDER BY created_at DESC, event_id DESC
-        LIMIT ?
+        {limit_clause}
         """,
-        [safe_limit],
+        list(day_bounds) if day_bounds else [safe_limit],
     ).fetchall()
     rule_ids = [int(row[1] or 0) for row in rows]
     lookup = _load_rule_lookup(shared_conn, family_id, rule_ids)
     return [_event_row_to_payload(row, lookup) for row in rows]
 
 
-def get_point_total(kid_conn):
+def point_race_week_bounds_utc(family_id, week):
+    """Include the selected Monday-Sunday week and its comparison week."""
+    try:
+        selected = datetime.strptime(week, '%Y-%m-%d')
+        if selected.strftime('%Y-%m-%d') != week:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise ValueError('Week must use YYYY-MM-DD')
+    monday = selected - timedelta(days=selected.weekday())
+    tz = ZoneInfo(metadata.get_family_timezone(str(family_id)))
+    return tuple(day.replace(tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None)
+                 for day in (monday - timedelta(days=7), monday + timedelta(days=7)))
+
+
+def point_calendar_markers(kid_conn, shared_conn, family_id, month):
+    try:
+        first = datetime.strptime(month, '%Y-%m')
+        if first.strftime('%Y-%m') != month:
+            raise ValueError()
+        following = first.replace(year=first.year + 1, month=1) if first.month == 12 else first.replace(month=first.month + 1)
+    except (TypeError, ValueError):
+        raise ValueError('Month must use YYYY-MM')
+    family_timezone = metadata.get_family_timezone(str(family_id))
+    tz = ZoneInfo(family_timezone)
+    start, end = [day.replace(tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None)
+                  for day in (first, following)]
+    events = list_point_events(kid_conn, shared_conn, family_id, day_bounds=(start, end))
+    lost_days, redeemed_days = set(), set()
+    for event in events:
+        day = datetime.fromisoformat(event['createdAt'].replace('Z', '+00:00')).astimezone(tz).date().isoformat()
+        if (event.get('rule') or {}).get('ruleKind') == RULE_KIND_REDEEMED_REWARD:
+            redeemed_days.add(day)
+        elif event['pointsDelta'] < 0:
+            lost_days.add(day)
+    return {'lostDays': sorted(lost_days), 'redeemedDays': sorted(redeemed_days)}
+
+
+def get_point_total(kid_conn, *, before=None):
+    where = 'WHERE created_at < ?' if before else ''
     row = kid_conn.execute(
-        "SELECT COALESCE(SUM(points_delta), 0) FROM point_event"
+        f"SELECT COALESCE(SUM(points_delta), 0) FROM point_event {where}",
+        [before] if before else [],
     ).fetchone()
     return int(row[0] or 0) if row else 0
 
 
-def get_reward_bucket_totals(kid_conn, shared_conn, family_id):
+def get_reward_bucket_totals(kid_conn, shared_conn, family_id, *, before=None):
+    where = 'WHERE created_at < ?' if before else ''
     rows = kid_conn.execute(
-        """
+        f"""
         SELECT rule_id, points_delta
         FROM point_event
-        """
+        {where}
+        """, [before] if before else [],
     ).fetchall()
     rule_ids = [int(row[0] or 0) for row in rows]
     lookup = _load_rule_lookup(shared_conn, family_id, rule_ids)

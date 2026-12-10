@@ -1,5 +1,4 @@
 const API_BASE = `${window.location.origin}/api`;
-const DEFAULT_POINT_HISTORY_LIMIT = 500;
 
 const kidAvatarSwitcher = document.getElementById('kidAvatarSwitcher');
 const logError = document.getElementById('logError');
@@ -21,8 +20,6 @@ const initialParams = new URLSearchParams(window.location.search);
 const requestedKidId = String(initialParams.get('kidId') || initialParams.get('id') || '').trim();
 const requestedHistoryDayKey = /^\d{4}-\d{2}-\d{2}$/.test(String(initialParams.get('day') || '')) ? String(initialParams.get('day')) : '';
 const requestedHistoryEventId = Number.parseInt(initialParams.get('eventId') || '', 10);
-// A calendar link can point to an event older than the normal recent-history window.
-const POINT_HISTORY_LIMIT = requestedHistoryEventId > 0 ? 5000 : DEFAULT_POINT_HISTORY_LIMIT;
 
 const MODE_META = {
     bonus: {
@@ -53,6 +50,19 @@ const pointDataByKid = new Map();
 let selectedHistoryDayKey = '';
 let highlightedHistoryEventId = requestedHistoryEventId;
 let pointLogSuccessTimer = null;
+const pointLogDayNavigation = window.DayNavigation.create('pointLog', {
+    loadPointMarkers(kidId, month) {
+        return fetchJson(`${API_BASE}/kids/${encodeURIComponent(kidId)}/points/calendar?month=${month}`);
+    },
+    onSelect(day) {
+        const url = new URL(window.location.href);
+        url.searchParams.set('kidId', selectedKidId);
+        if (day === todayHistoryDayKey()) url.searchParams.delete('day');
+        else url.searchParams.set('day', day);
+        url.searchParams.delete('eventId');
+        window.location.assign(url.href);
+    },
+});
 
 function escapeHtml(value) {
     return String(value || '')
@@ -402,7 +412,6 @@ function renderKids() {
             if (!kidId || kidId === selectedKidId) return;
             selectedKidId = kidId;
             syncSelectedKidNavigation();
-            selectedHistoryDayKey = '';
             clearDraft();
             showError('');
             try {
@@ -531,6 +540,7 @@ function refreshTemplateSelection(ruleIds) {
 }
 
 function renderHistory() {
+    pointLogDayNavigation.setKid({ id: selectedKidId });
     selectedHistoryDayKey = window.PointHistoryCommon.render(pointHistory, {
         selectedKidId,
         events: activityEventsWithBalance(),
@@ -545,6 +555,9 @@ function renderHistory() {
         sortOrder: 'asc',
         emptyDay: 'No point activity for this day.',
     });
+    if (selectedHistoryDayKey && todayHistoryDayKey()) {
+        pointLogDayNavigation.update(selectedHistoryDayKey, todayHistoryDayKey());
+    }
     pointHistory.insertAdjacentHTML('beforeend', `
         <div class="point-history-add-event-row" role="group" aria-label="Add point event">
             <span class="point-history-add-event-label">Add event</span>
@@ -557,25 +570,7 @@ function renderHistory() {
 }
 
 function activityEventsWithBalance() {
-    const events = Array.isArray(pointData.events) ? pointData.events : [];
-    const rewardBucket = activeRewardType || defaultRewardTypeFromRules();
-    let balance = selectedRewardBucketBalance(rewardBucket);
-    const newestFirst = [...events]
-        .filter((event) => {
-            const rule = event?.rule || {};
-            return !isRedeemedRewardRule(rule) || rewardType(rule) === rewardBucket;
-        })
-        .sort((a, b) => {
-            const timeDiff = new Date(b?.createdAt || 0).getTime() - new Date(a?.createdAt || 0).getTime();
-            return timeDiff || ((Number.parseInt(b?.eventId, 10) || 0) - (Number.parseInt(a?.eventId, 10) || 0));
-        })
-        .map((event) => {
-            const delta = Number.parseInt(event?.pointsDelta, 10) || 0;
-            const result = { ...event, balanceAfter: balance };
-            balance -= delta;
-            return result;
-        });
-    return newestFirst.reverse();
+    return window.PointHistoryCommon.eventsWithBalance(pointData, activeRewardType || defaultRewardTypeFromRules());
 }
 
 function openPointLogComposer(mode) {
@@ -658,12 +653,14 @@ async function loadPointsForSelectedKid({ force = false } = {}) {
         pointData = { totalPoints: 0, events: [] };
         return;
     }
-    const cached = pointDataByKid.get(selectedKidId);
+    const day = selectedHistoryDayKey || todayHistoryDayKey();
+    const cacheKey = `${selectedKidId}:${day}`;
+    const cached = pointDataByKid.get(cacheKey);
     const data = (!force && cached)
         ? cached
-        : await fetchJson(`${API_BASE}/kids/${encodeURIComponent(selectedKidId)}/points?limit=${POINT_HISTORY_LIMIT}`);
+        : await fetchJson(`${API_BASE}/kids/${encodeURIComponent(selectedKidId)}/points?${new URLSearchParams({ day })}`);
     pointData = data || { totalPoints: 0, events: [] };
-    pointDataByKid.set(selectedKidId, pointData);
+    pointDataByKid.set(cacheKey, pointData);
     window.KidAppNavigation?.cacheKidAvatarPointData?.(selectedKidId, pointData);
 }
 
@@ -679,7 +676,7 @@ async function loadInitialData() {
     selectedLogKidIds = new Set();
     activeRewardType = defaultRewardTypeFromRules();
     syncSelectedKidNavigation();
-    selectedHistoryDayKey = requestedHistoryDayKey;
+    selectedHistoryDayKey = requestedHistoryDayKey || todayHistoryDayKey();
     clearDraft();
     await loadPointsForSelectedKid();
     render();
@@ -926,16 +923,6 @@ pointLogKidPicker?.addEventListener('click', (event) => {
 });
 
 pointHistory.addEventListener('click', async (event) => {
-    const dayButton = event.target.closest('[data-history-day]');
-    if (dayButton) {
-        const nextDayKey = String(dayButton.dataset.historyDay || '');
-        if (!nextDayKey) return;
-        selectedHistoryDayKey = nextDayKey;
-        pointHistory.dataset.pointHistoryWeekAnchorDayKey = nextDayKey;
-        renderHistory();
-        return;
-    }
-
     const button = event.target.closest('[data-history-action="delete"]');
     if (!button || !selectedKidId) return;
     const row = button.closest('[data-event-id]');
@@ -957,7 +944,11 @@ pointHistory.addEventListener('click', async (event) => {
 
 pointHistory.addEventListener('point-history-active-day-change', (event) => {
     const dayKey = String(event.detail?.dayKey || '').trim();
-    if (dayKey) selectedHistoryDayKey = dayKey;
+    if (dayKey) {
+        selectedHistoryDayKey = dayKey;
+        pointLogDayNavigation.update(dayKey, todayHistoryDayKey());
+        updateComposerTitle();
+    }
 });
 
 pointHistory.addEventListener('point-history-edit-note', async (event) => {
@@ -970,6 +961,12 @@ pointHistory.addEventListener('point-history-edit-note', async (event) => {
             method: 'PATCH',
             body: JSON.stringify({ pointsDelta: detail.pointsDelta, note: detail.note, createdAt: detail.createdAt }),
         });
+        highlightedHistoryEventId = eventId;
+        if (detail.createdAt) {
+            selectedHistoryDayKey = window.PointHistoryCommon.dateKeyInTimezone(
+                new Date(detail.createdAt), selectedFamilyTimezone(),
+            );
+        }
         pointHistory.__pointHistoryTimeDraft = null;
         await refreshAfterMutation();
         if (detail.createdAt) {

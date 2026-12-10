@@ -1030,24 +1030,7 @@
         </header>
 
         <main>
-            <nav id="adminHomeDayNav" class="paradigm-day-nav section-stack hidden" aria-label="Home day">
-                <button id="adminHomePreviousDay" type="button" aria-label="Previous day"><span data-icon="chevron-left" data-icon-size="19"></span></button>
-                <div class="paradigm-day-picker">
-                    <button id="adminHomeCalendarToggle" type="button" class="paradigm-day-nav-label" aria-expanded="false" aria-controls="adminHomeCalendar" aria-label="Choose a day">
-                        <span data-icon="calendar" data-icon-size="18" aria-hidden="true"></span><span id="adminHomeDayLabel" aria-live="polite"></span><span data-icon="chevron-down" data-icon-size="14" aria-hidden="true"></span>
-                    </button>
-                    <div id="adminHomeCalendar" class="paradigm-calendar hidden" aria-label="Choose a day">
-                        <div class="paradigm-metric-header">
-                            <button id="adminHomePreviousMonth" type="button" class="paradigm-icon-btn" aria-label="Previous month"><span data-icon="chevron-left" data-icon-size="18"></span></button>
-                            <strong id="adminHomeCalendarMonth" aria-live="polite"></strong>
-                            <button id="adminHomeNextMonth" type="button" class="paradigm-icon-btn" aria-label="Next month"><span data-icon="chevron-right" data-icon-size="18"></span></button>
-                        </div>
-                        <div id="adminHomeCalendarDays" class="paradigm-calendar-grid"></div>
-                        <small id="adminHomeCalendarStatus" role="status"></small>
-                    </div>
-                </div>
-                <button id="adminHomeNextDay" type="button" aria-label="Next day" disabled><span data-icon="chevron-right" data-icon-size="19"></span></button>
-            </nav>
+            <nav id="adminHomeDayNav" class="paradigm-day-nav section-stack hidden" aria-label="Home day"></nav>
             <div class="admin-chore-section-stack">
                 <section id="adminOptinPanel" class="paradigm-settings-panel admin-optin-panel hidden">
                     <table id="adminMatrix" class="admin-matrix"></table>
@@ -1164,6 +1147,7 @@
     <script src="offline/store.js"></script>
     <script src="offline/parent-auth.js"></script>
     <script src="offline/parent-client.js"></script>
+    <script src="day-navigation.js"></script>
     <script src="admin-home-day.js"></script>
     <script src="admin.js"></script>
 </body>

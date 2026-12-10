@@ -20,6 +20,8 @@ from src.services.points import (
     list_family_rules,
     list_pending_off_app_chores,
     list_point_events,
+    point_calendar_markers,
+    point_race_week_bounds_utc,
     pull_in_app_chore_events_for_today,
     review_pending_off_app_chore,
     set_enabled_off_app_chores,
@@ -158,6 +160,16 @@ def get_kid_points(kid_id):
     kid, family_id, error = _kid_or_response(kid_id)
     if error:
         return error
+    day = request.args.get('day')
+    week = request.args.get('week')
+    try:
+        if day and week:
+            raise ValueError('Choose either day or week')
+        bounds = point_race_week_bounds_utc(family_id, week) if week else (
+            _family_day_bounds_utc(family_id, day=day) if day else None
+        )
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
     try:
         limit = int(request.args.get('limit') or 100)
     except (TypeError, ValueError):
@@ -168,7 +180,11 @@ def get_kid_points(kid_id):
         shared_conn = get_shared_decks_connection(read_only=True)
         total = get_point_total(kid_conn)
         reward_bucket_totals = get_reward_bucket_totals(kid_conn, shared_conn, family_id)
-        events = list_point_events(kid_conn, shared_conn, family_id, limit=limit)
+        events = list_point_events(kid_conn, shared_conn, family_id, limit=limit, day_bounds=bounds)
+        day_balances = {
+            'dayClosingBalance': get_point_total(kid_conn, before=bounds[1]),
+            'dayRewardBucketTotals': get_reward_bucket_totals(kid_conn, shared_conn, family_id, before=bounds[1]),
+        } if bounds else {}
     finally:
         try:
             if shared_conn is not None:
@@ -180,7 +196,26 @@ def get_kid_points(kid_id):
         'totalPoints': total,
         'rewardBucketTotals': reward_bucket_totals,
         'events': events,
+        **day_balances,
     }), 200
+
+
+@points_bp.route('/kids/<kid_id>/points/calendar', methods=['GET'])
+def get_kid_point_calendar(kid_id):
+    kid, family_id, error = _kid_or_response(kid_id)
+    if error:
+        return error
+    kid_conn = get_kid_connection_for(kid, read_only=True)
+    shared_conn = None
+    try:
+        shared_conn = get_shared_decks_connection(read_only=True)
+        return jsonify(point_calendar_markers(kid_conn, shared_conn, family_id, request.args.get('month'))), 200
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    finally:
+        if shared_conn is not None:
+            shared_conn.close()
+        kid_conn.close()
 
 
 @points_bp.route('/kids/<kid_id>/points/events', methods=['POST'])
