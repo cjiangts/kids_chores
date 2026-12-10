@@ -147,6 +147,21 @@ globalThis.OfflineParentApi = (() => {
                     grade_status: answer.grade == null ? 'ungraded' : answer.grade ? 'pass' : 'fail' } : { saved: true });
             }
             const path = url.pathname.slice(prefix.length);
+            const rejected = path.match(/^\/off-app-chores\/pending\/(\d+)$/);
+            const deletedEvent = path.match(/^\/points\/events\/(\d+)$/);
+            if (url.pathname.startsWith(prefix + '/') && (rejected || deletedEvent) && request.method === 'DELETE') {
+                const task = offappTasks(setup, all).find((item) => id(setup, item) === Number((rejected || deletedEvent)[1]));
+                if (!task) throw new Error('Off-app chore not found.');
+                await data().change(setup, task, (record) => {
+                    if (record.status !== (rejected ? 'pending_review' : 'done')) throw new Error('This record has changed. Reload and retry.');
+                    record.status = 'not_started';
+                    record.points = 0;
+                    record.note = '';
+                    record.submittedAt = null;
+                    record.completedAt = null;
+                });
+                return json({ deleted: true });
+            }
             const pending = path.match(/^\/off-app-chores\/pending\/(\d+)\/review$/);
             const event = path.match(/^\/points\/events(?:\/(\d+))?$/);
             if (url.pathname.startsWith(prefix + '/') && (pending || event) && ['POST', 'PATCH'].includes(request.method)) {

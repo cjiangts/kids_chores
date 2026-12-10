@@ -433,6 +433,15 @@ body select {
     cursor: pointer;
 }
 
+.paradigm-edit-actions--with-delete {
+    display: flex;
+    width: 100%;
+}
+
+.paradigm-edit-actions--with-delete > .paradigm-edit-action--delete {
+    margin-right: auto;
+}
+
 .paradigm-edit-action:hover:not(:disabled),
 .paradigm-edit-action:focus-visible:not(:disabled) {
     background: rgba(107, 92, 246, 0.08);
@@ -607,6 +616,134 @@ body select {
     border-color: transparent;
     color: #fff;
     box-shadow: 0 1px 2px rgba(82, 71, 198, 0.28);
+}
+
+/* Day paging on a gradient page, without a date picker. */
+.paradigm-day-nav {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(0.5rem, 3vw, 1.5rem);
+    color: #fff;
+}
+
+.paradigm-day-nav > button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: 0 0 44px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+}
+
+.paradigm-day-nav > button:not(:disabled):hover,
+.paradigm-day-nav > button:focus-visible {
+    background: rgb(255 255 255 / 15%);
+}
+
+.paradigm-day-nav > button:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.paradigm-day-nav-label {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.65rem;
+    font-size: clamp(1.1rem, 3vw, 1.5rem);
+    font-weight: 500;
+    white-space: nowrap;
+    padding: 0.5rem 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font-family: inherit;
+    cursor: pointer;
+}
+
+.paradigm-day-picker {
+    position: relative;
+}
+
+.paradigm-calendar {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 30;
+    width: min(336px, calc(100vw - 32px));
+    padding: 0.75rem;
+    box-sizing: border-box;
+    border: 1px solid #c1cce6;
+    border-radius: var(--paradigm-panel-radius, 16px);
+    background: #fff;
+    color: #2f3c7e;
+    box-shadow: 0 8px 24px rgb(28 42 82 / 16%);
+}
+
+.paradigm-calendar-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    margin: 0.5rem 0;
+    text-align: center;
+}
+
+.paradigm-calendar-grid > span {
+    padding: 0.25rem 0;
+    font-size: 0.8rem;
+    color: #7883a8;
+}
+
+.paradigm-calendar-grid > button {
+    position: relative;
+    min-width: 0;
+    height: 44px;
+    padding: 0 0 5px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+}
+
+.paradigm-calendar-grid > button:not(:disabled):hover,
+.paradigm-calendar-grid > button.is-selected {
+    background: #eeebff;
+    color: #655df0;
+}
+
+.paradigm-calendar-grid > button[aria-current="date"] {
+    font-weight: 700;
+}
+
+.paradigm-calendar-grid > button:disabled {
+    opacity: 0.3;
+    cursor: default;
+}
+
+.paradigm-calendar-grid > button.needs-review::after {
+    content: '';
+    position: absolute;
+    bottom: 5px;
+    left: calc(50% - 2.5px);
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #655df0;
+}
+
+.paradigm-calendar > small {
+    display: block;
+    color: #7883a8;
+    font-size: 0.8rem;
 }
 
 /* Standard chart/report header: title on the left, metric selector on the right. */

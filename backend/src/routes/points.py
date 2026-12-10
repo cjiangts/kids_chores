@@ -5,6 +5,7 @@ from src.db import metadata
 from src.db.shared_deck_db import get_shared_decks_connection
 from src.services.family_auth import current_family_id, get_kid_connection_for, get_kid_for_family
 from src.services.points import (
+    _family_day_bounds_utc,
     apply_direct_rule_event,
     cancel_pending_off_app_chore,
     count_pending_off_app_chores,
@@ -15,6 +16,7 @@ from src.services.points import (
     get_point_total,
     list_latest_point_events_today_by_rule,
     list_enabled_off_app_chores,
+    list_recorded_off_app_chores,
     list_family_rules,
     list_pending_off_app_chores,
     list_point_events,
@@ -190,6 +192,10 @@ def post_kid_point_event(kid_id):
     kid_conn = get_kid_connection_for(kid)
     shared_conn = None
     try:
+        created_at = payload.get('createdAt')
+        if payload.get('day') and not created_at:
+            start, end = _family_day_bounds_utc(family_id, day=payload['day'])
+            created_at = (start + (end - start) / 2).isoformat()
         shared_conn = get_shared_decks_connection(read_only=True)
         event = apply_direct_rule_event(
             kid_conn,
@@ -198,7 +204,7 @@ def post_kid_point_event(kid_id):
             payload.get('ruleId'),
             points_delta=payload.get('pointsDelta'),
             note=payload.get('note'),
-            created_at=payload.get('createdAt'),
+            created_at=created_at,
         )
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
@@ -310,12 +316,27 @@ def get_kid_off_app_chores(kid_id):
     kid, family_id, error = _kid_or_response(kid_id)
     if error:
         return error
+    day = request.args.get('day') or None
+    filter_by_day = day is not None
+    if day == 'today':
+        day = None
+    try:
+        bounds = _family_day_bounds_utc(family_id, day=day)
+        historical = day is not None and bounds[0] < _family_day_bounds_utc(family_id)[0]
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
     kid_conn = get_kid_connection_for(kid, read_only=True)
     shared_conn = None
     try:
         shared_conn = get_shared_decks_connection(read_only=True)
-        chores = list_enabled_off_app_chores(kid_conn, shared_conn, family_id)
-        pending = list_pending_off_app_chores(kid_conn, shared_conn, family_id)
+        enabled_chores = list_enabled_off_app_chores(kid_conn, shared_conn, family_id)
+        enabled_rule_ids = [int(chore['ruleId']) for chore in enabled_chores]
+        chores = enabled_chores
+        if filter_by_day:
+            recorded = list_recorded_off_app_chores(kid_conn, shared_conn, family_id, bounds)
+            chores = (recorded if historical else list({int(chore['ruleId']): chore
+                                                       for chore in [*enabled_chores, *recorded]}.values()))
+        pending = list_pending_off_app_chores(kid_conn, shared_conn, family_id, day_bounds=bounds if filter_by_day else None)
         pending_by_rule_id = {
             int(item.get('ruleId') or 0): item
             for item in pending
@@ -326,6 +347,7 @@ def get_kid_off_app_chores(kid_id):
             kid_conn,
             family_id,
             rule_ids,
+            day=day,
         )
         credited_rule_ids = set(credited_events_by_rule.keys())
         chores = [
@@ -347,6 +369,7 @@ def get_kid_off_app_chores(kid_id):
         'kidId': str(kid.get('id') or ''),
         'chores': chores,
         'pending': pending,
+        'enabledRuleIds': enabled_rule_ids,
     }), 200
 
 

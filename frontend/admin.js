@@ -207,6 +207,7 @@ function readKidsFromParentNavigationCache() {
 }
 
 function cacheKidsForParentNavigation(kids) {
+    if (window.AdminHomeDay?.requestedDay) return;
     try {
         if (!window.sessionStorage) return;
         const list = Array.isArray(kids) ? kids : [];
@@ -310,7 +311,8 @@ async function fetchOkWithRetry(url, { retries = 3, delayMs = 500 } = {}) {
 }
 
 async function loadKids(options = {}) {
-    const preferNavigationCache = Boolean(options?.preferNavigationCache) && !window.OfflineParentClient?.active;
+    const preferNavigationCache = Boolean(options?.preferNavigationCache) && !window.OfflineParentClient?.active
+        && !window.AdminHomeDay?.requestedDay;
     let usedNavigationCache = false;
     try {
         showError('');
@@ -327,7 +329,7 @@ async function loadKids(options = {}) {
             adminOptinPanel.classList.add('hidden');
         }
         const [kidsResponse, categoriesResponse, pointRulesResponse] = await Promise.all([
-            fetchOkWithRetry(`${API_BASE}/kids?view=admin_compact`),
+            fetchOkWithRetry(window.AdminHomeDay?.withDay(`${API_BASE}/kids?view=admin_compact`) || `${API_BASE}/kids?view=admin_compact`),
             fetchOkWithRetry(`${API_BASE}/shared-decks/categories`),
             fetchOkWithRetry(`${API_BASE}/points/rules?includeInactive=1`),
         ]);
@@ -337,8 +339,9 @@ async function loadKids(options = {}) {
         adminCategoryMetaByKey = buildCategoryMetaByKey(categoryData.categories);
         adminOffAppRuleCatalog = normalizeAdminOffAppRuleCatalog(pointRulesData.rules);
         currentKids = Array.isArray(kids) ? kids : [];
+        window.AdminHomeDay?.update(currentKids[0]);
         kidsLoaded = true;
-        if (!window.OfflineParentClient?.active) cacheKidsForParentNavigation(currentKids);
+        if (!window.OfflineParentClient?.active && !window.AdminHomeDay?.requestedDay) cacheKidsForParentNavigation(currentKids);
         offAppReviewPendingByKidId = new Map();
         typeIIIReviewPendingByKidId = new Map();
         renderAll();
@@ -452,6 +455,10 @@ async function goToLatestTypeIIIReviewSession(kidId) {
         console.error('Error opening latest Type-III session:', error);
         showError('Failed to open latest Type-III session.');
     }
+}
+
+function isHistoricalHome() {
+    return Boolean(!window.OfflineParentClient?.active && window.AdminHomeDay?.historicalDay());
 }
 
 function getCategoryRowsForFamily(kids) {
@@ -586,6 +593,7 @@ function renderMatrix(options = {}) {
     adminEmptyState.classList.add('hidden');
     adminOptinPanel.classList.remove('hidden');
     ensureSelectedAdminKidId(list);
+    window.AdminHomeDay?.setKid(getSelectedAdminKids(list)[0]);
     if (shouldRenderKidTabs) renderAdminKidTabs(list);
 
     const rows = getCategoryRowsForFamily(list);
@@ -605,7 +613,7 @@ function renderMatrix(options = {}) {
     const columnHtml = `
         <colgroup>
             <col class="admin-matrix-subject-col">
-            ${matrixKids.map(() => `<col class="admin-matrix-target-col">${window.OfflineParentClient?.active ? '' : '<col class="admin-matrix-opt-col">'}`).join('')}
+            ${isHistoricalHome() ? '' : matrixKids.map(() => `<col class="admin-matrix-target-col">${window.OfflineParentClient?.active ? '' : '<col class="admin-matrix-opt-col">'}`).join('')}
             ${showTodayStatusColumn ? '<col class="admin-matrix-status-col">' : ''}
         </colgroup>
     `;
@@ -622,25 +630,26 @@ function renderMatrix(options = {}) {
     const visibleRows = [];
     const unaddedRows = [];
     rows.forEach((row) => {
-        const isUnadded = matrixKids.every((kid) => !getEffectiveKidCategoryOptedIn(kid, row.categoryKey));
+        const isUnadded = matrixKids.every((kid) => !getEffectiveKidCategoryOptedIn(kid, row.categoryKey)
+            && !hasHomeSession(kid, row.categoryKey));
         if (isUnadded) {
             unaddedRows.push(row);
         } else {
             visibleRows.push(row);
         }
     });
-    const renderedRows = inAppUnaddedExpanded ? rows : visibleRows;
-    const toggleRowHtml = unaddedRows.length > 0
+    const renderedRows = !isHistoricalHome() && inAppUnaddedExpanded ? rows : visibleRows;
+    const toggleRowHtml = !isHistoricalHome() && unaddedRows.length > 0
         ? buildUnaddedSubjectToggleRow(
             unaddedRows.length,
             inAppUnaddedExpanded,
             matrixKids.length * 2 + 1 + (showTodayStatusColumn ? 1 : 0),
         )
         : '';
-    adminOptinPanel.classList.toggle('has-unadded-toggle', unaddedRows.length > 0);
+    adminOptinPanel.classList.toggle('has-unadded-toggle', !isHistoricalHome() && unaddedRows.length > 0);
     const bodyHtml = `
         <tbody>
-            ${renderedRows.map((row) => buildMatrixRow(row, matrixKids, { showTodayStatusColumn })).join('')}
+            ${renderedRows.map((row) => buildMatrixRow(row, matrixKids, { showTodayStatusColumn })).join('') || (isHistoricalHome() ? '<tr><td colspan="2">No in-app activity.</td></tr>' : '')}
             ${toggleRowHtml}
         </tbody>
     `;
@@ -701,10 +710,10 @@ function normalizeAdminOffAppChorePayload(payload) {
     const chores = Array.isArray(payload?.chores) ? payload.chores : [];
     const pendingItems = Array.isArray(payload?.pending) ? payload.pending : [];
     const pendingByRuleId = new Map();
-    const enabledRuleIds = new Set();
+    const enabledRuleIds = new Set(Array.isArray(payload?.enabledRuleIds) ? payload.enabledRuleIds.map(Number) : []);
     chores.forEach((chore) => {
         const ruleId = Number.parseInt(chore?.ruleId, 10);
-        if (Number.isInteger(ruleId) && ruleId > 0) {
+        if (Number.isInteger(ruleId) && ruleId > 0 && !Array.isArray(payload?.enabledRuleIds)) {
             enabledRuleIds.add(ruleId);
         }
     });
@@ -734,6 +743,7 @@ function normalizeAdminOffAppRuleCatalog(rules) {
 
 function adminOffAppRowsForState(state) {
     const enabledChores = Array.isArray(state?.chores) ? state.chores : [];
+    if (isHistoricalHome()) return enabledChores;
     const enabledByRuleId = new Map(enabledChores
         .map((chore) => [Number.parseInt(chore?.ruleId, 10), chore])
         .filter(([ruleId]) => Number.isInteger(ruleId) && ruleId > 0));
@@ -778,7 +788,7 @@ async function loadAdminOffAppChores(kidId) {
 
 async function fetchAdminOffAppChoreState(kidId) {
     const normalizedKidId = String(kidId || '').trim();
-    const response = await fetch(`${API_BASE}/kids/${encodeURIComponent(normalizedKidId)}/off-app-chores`);
+    const response = await fetch(window.AdminHomeDay?.withDay(`${API_BASE}/kids/${encodeURIComponent(normalizedKidId)}/off-app-chores`) || `${API_BASE}/kids/${encodeURIComponent(normalizedKidId)}/off-app-chores`);
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const normalized = normalizeAdminOffAppChorePayload(await response.json());
     return {
@@ -936,10 +946,12 @@ function buildAdminOffAppGradeFormHtml(chore, reviewKind, reviewItem) {
     const note = String(draft?.note || '');
     const isSaving = adminOffAppSavingKeys.has(reviewKey);
     const isDirty = isAdminOffAppDraftDirty(draft);
+    const canDelete = reviewKind === 'pending' || reviewKind === 'event';
     return `
         <div class="admin-off-app-grade" data-off-app-review-key="${escapeHtml(reviewKey)}" data-off-app-review-kind="${escapeHtml(reviewKind)}">
             <textarea class="paradigm-input paradigm-compact-input paradigm-multiline-input admin-off-app-note-input" rows="1" placeholder="Note" data-off-app-note-input data-review-key="${escapeHtml(reviewKey)}" aria-label="Note for ${escapeHtml(String(chore?.name || 'task'))}"${isSaving ? ' disabled' : ''}>${escapeHtml(note)}</textarea>
-            <span class="admin-off-app-grade-actions paradigm-edit-actions">
+            <span class="admin-off-app-grade-actions paradigm-edit-actions${canDelete ? ' paradigm-edit-actions--with-delete' : ''}">
+                ${canDelete ? `<button type="button" class="paradigm-edit-action paradigm-edit-action--delete" data-off-app-grade-reject data-review-key="${escapeHtml(reviewKey)}" aria-label="${reviewKind === 'pending' ? 'Reject request' : 'Delete score'} for ${escapeHtml(String(chore?.name || 'task'))}" title="${reviewKind === 'pending' ? 'Reject request' : 'Delete score'}"${isSaving ? ' disabled' : ''}>Delete</button>` : ''}
                 <button type="button" class="paradigm-edit-action paradigm-edit-action--cancel" data-off-app-grade-cancel data-review-key="${escapeHtml(reviewKey)}" aria-label="Cancel editing off-app chore grade"${isSaving ? ' disabled' : ''}>
                     Cancel
                 </button>
@@ -1025,7 +1037,7 @@ function buildAdminOffAppStatusHtml(chore, directReviewKey = '') {
 }
 
 function buildAdminOffAppOptInCell(chore) {
-    if (window.OfflineParentClient?.active) return '';
+    if (window.OfflineParentClient?.active || isHistoricalHome()) return '';
     const ruleId = Number.parseInt(chore?.ruleId, 10);
     const enabled = Boolean(chore?.enabled);
     const savingKey = `toggle:${ruleId}`;
@@ -1044,7 +1056,7 @@ function buildAdminOffAppOptInCell(chore) {
 function buildAdminOffAppRow(chore, state) {
     const ruleId = Number.parseInt(chore?.ruleId, 10);
     if (!Number.isInteger(ruleId) || ruleId <= 0) return '';
-    const inactive = chore?.isActive === false;
+    const inactive = !isHistoricalHome() && chore?.isActive === false;
     const name = String(chore?.name || '').trim() || 'Task';
     const pending = state.pendingByRuleId.get(ruleId) || null;
     const creditedEvent = chore?.creditedEvent && typeof chore.creditedEvent === 'object' ? chore.creditedEvent : null;
@@ -1061,7 +1073,7 @@ function buildAdminOffAppRow(chore, state) {
     const stepperHtml = isReviewable && isEditing ? buildAdminOffAppPointStepperHtml(chore, reviewKind, reviewItem) : '';
     const reportHref = adminPointActivityReportHref(ruleId);
     const taskIconHtml = renderAdminOffAppIcon(chore);
-    const taskTileHtml = reportHref
+    const taskTileHtml = reportHref && !isHistoricalHome()
         ? `<a class="admin-off-app-tile admin-point-report-icon" href="${escapeHtml(reportHref)}" aria-label="View all activity for ${escapeHtml(name)}" title="View activity history">${taskIconHtml}</a>`
         : `<span class="admin-off-app-tile" aria-hidden="true">${taskIconHtml}</span>`;
     const taskContentHtml = `
@@ -1084,7 +1096,7 @@ function buildAdminOffAppRow(chore, state) {
     if (isReviewable && isEditing) {
         return `
             <tr class="admin-off-app-row is-reviewable is-editing paradigm-editing-row" data-off-app-rule-id="${ruleId}">
-                <th class="admin-off-app-name-cell" scope="row" colspan="${window.OfflineParentClient?.active ? 2 : 3}">
+                <th class="admin-off-app-name-cell" scope="row" colspan="${window.OfflineParentClient?.active || isHistoricalHome() ? 2 : 3}">
                     <div class="admin-off-app-edit-stack">
                         ${taskContentHtml}
                         ${buildAdminOffAppGradeFormHtml(chore, reviewKind, reviewItem)}
@@ -1113,14 +1125,14 @@ function buildAdminOffAppTable(bodyHtml) {
         <table class="admin-matrix admin-off-app-matrix">
             <colgroup>
                 <col class="admin-matrix-subject-col">
-                ${window.OfflineParentClient?.active ? '' : '<col class="admin-off-app-opt-col">'}
+                ${window.OfflineParentClient?.active || isHistoricalHome() ? '' : '<col class="admin-off-app-opt-col">'}
                 <col class="admin-matrix-status-col">
             </colgroup>
             <thead>
                 <tr>
                     <th class="admin-matrix-subject-head"><span class="admin-chore-group-title paradigm-panel-title paradigm-panel-title--inline"><span class="admin-chore-group-title-icon paradigm-panel-title-icon" aria-hidden="true">${iconHtml}</span><span class="paradigm-panel-heading">Off-App Chores</span></span></th>
-                    ${window.OfflineParentClient?.active ? '' : '<th class="admin-off-app-opt-head"></th>'}
-                    <th class="admin-matrix-status-head admin-off-app-action-cell paradigm-status-column admin-off-app-add-head">${window.OfflineParentClient?.active ? '' : `<button type="button" class="paradigm-subject-icon admin-point-report-icon admin-off-app-add-btn" data-off-app-add-open aria-label="Add off-app chore" title="Add off-app chore"><span class="subject-icon subject-blue" aria-hidden="true">${addIconHtml}</span></button>`}</th>
+                    ${window.OfflineParentClient?.active || isHistoricalHome() ? '' : '<th class="admin-off-app-opt-head"></th>'}
+                    <th class="admin-matrix-status-head admin-off-app-action-cell paradigm-status-column admin-off-app-add-head">${window.OfflineParentClient?.active || isHistoricalHome() ? '' : `<button type="button" class="paradigm-subject-icon admin-point-report-icon admin-off-app-add-btn" data-off-app-add-open aria-label="Add off-app chore" title="Add off-app chore"><span class="subject-icon subject-blue" aria-hidden="true">${addIconHtml}</span></button>`}</th>
                 </tr>
             </thead>
             <tbody>${bodyHtml}</tbody>
@@ -1129,7 +1141,7 @@ function buildAdminOffAppTable(bodyHtml) {
 }
 
 function buildAdminOffAppCreateRow() {
-    if (window.OfflineParentClient?.active) return '';
+    if (window.OfflineParentClient?.active || isHistoricalHome()) return '';
     if (!isAddingAdminOffAppChore) return '';
     const saving = Boolean(adminOffAppCreateDraft?.saving);
     const hasName = Boolean(String(adminOffAppCreateDraft?.name || '').trim());
@@ -1150,7 +1162,7 @@ function buildAdminOffAppCreateRow() {
 }
 
 function buildAdminOffAppMessageRow(message) {
-    return `<tr><td class="admin-off-app-empty" colspan="${window.OfflineParentClient?.active ? 2 : 3}">${escapeHtml(message)}</td></tr>`;
+    return `<tr><td class="admin-off-app-empty" colspan="${window.OfflineParentClient?.active || isHistoricalHome() ? 2 : 3}">${escapeHtml(message)}</td></tr>`;
 }
 
 function buildAdminOffAppVisibilityToggleRow(unaddedCount, inactiveCount) {
@@ -1202,7 +1214,7 @@ function handleAdminOffAppInput(event) {
 
 function handleAdminOffAppClick(event) {
     const target = event.target && event.target.closest
-        ? event.target.closest('[data-off-app-add-open], [data-off-app-create-save], [data-off-app-create-cancel], [data-off-app-opt-toggle], [data-unadded-subject-toggle], [data-off-app-inactive-toggle], [data-off-app-edit], [data-off-app-point-step], [data-off-app-grade-submit], [data-off-app-grade-cancel]')
+        ? event.target.closest('[data-off-app-add-open], [data-off-app-create-save], [data-off-app-create-cancel], [data-off-app-opt-toggle], [data-unadded-subject-toggle], [data-off-app-inactive-toggle], [data-off-app-edit], [data-off-app-point-step], [data-off-app-grade-submit], [data-off-app-grade-cancel], [data-off-app-grade-reject]')
         : null;
     if (!target) return;
     if (target.hasAttribute('data-off-app-add-open')) {
@@ -1243,6 +1255,10 @@ function handleAdminOffAppClick(event) {
         return;
     }
     const reviewKey = target.getAttribute('data-review-key') || '';
+    if (target.hasAttribute('data-off-app-grade-reject')) {
+        void deleteAdminOffAppRecord(reviewKey);
+        return;
+    }
     if (target.hasAttribute('data-off-app-edit')) {
         cancelOtherAdminOffAppEditors(reviewKey);
         isAddingAdminOffAppChore = false;
@@ -1315,6 +1331,32 @@ async function createAdminOffAppChore() {
     }
 }
 
+async function deleteAdminOffAppRecord(reviewKey) {
+    const [kind, recordId] = String(reviewKey).split(':');
+    const kidId = String(getSelectedAdminKids(currentKids)[0]?.id || '');
+    if (!['pending', 'event'].includes(kind) || !kidId || !Number.isInteger(Number(recordId)) || Number(recordId) <= 0
+        || adminOffAppSavingKeys.has(reviewKey)) return;
+    adminOffAppSavingKeys.add(reviewKey);
+    renderAdminOffAppSection(currentKids);
+    try {
+        const path = kind === 'event' ? 'points/events' : 'off-app-chores/pending';
+        const response = await fetch(`${API_BASE}/kids/${encodeURIComponent(kidId)}/${path}/${recordId}`, { method: 'DELETE' });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || 'Could not delete this record.');
+        adminOffAppDraftByKey.delete(reviewKey);
+        adminOffAppEditingKeys.delete(reviewKey);
+        adminOffAppByKidId.delete(kidId);
+        await loadAdminOffAppChores(kidId);
+        if (kind === 'event' && !window.OfflineParentClient?.active) await window.KidAppNavigation?.refreshKidAvatarPointBalances?.(kidId);
+        showError('');
+    } catch (error) {
+        showError(error.message || 'Could not delete this record.');
+    } finally {
+        adminOffAppSavingKeys.delete(reviewKey);
+        renderAdminOffAppSection(currentKids);
+    }
+}
+
 async function submitAdminOffAppGrade(reviewKey) {
     const normalizedReviewKey = String(reviewKey || '');
     const [reviewKind, rawId] = normalizedReviewKey.split(':');
@@ -1345,6 +1387,8 @@ async function submitAdminOffAppGrade(reviewKey) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 ...(isDirectCreate ? { ruleId: reviewId } : {}),
+                ...(isDirectCreate && !window.OfflineParentClient?.active && window.AdminHomeDay?.historicalDay()
+                    ? { day: window.AdminHomeDay?.historicalDay() } : {}),
                 pointsDelta,
                 note: String(draft.note || '').trim(),
             }),
@@ -1388,6 +1432,14 @@ function renderAdminOffAppSection(kids) {
         return;
     }
     const allChores = adminOffAppRowsForState(state).filter(Boolean);
+    if (isHistoricalHome()) {
+        adminOffAppPanel.classList.remove('has-unadded-toggle');
+        adminOffAppList.innerHTML = buildAdminOffAppTable(
+            allChores.map((chore) => buildAdminOffAppRow(chore, state)).join('') || buildAdminOffAppMessageRow('No off-app activity.'),
+        );
+        adminOffAppList.querySelectorAll('[data-off-app-note-input]').forEach((input) => window.Paradigm?.autoSizeMultilineInput?.(input));
+        return;
+    }
     const activeChores = allChores.filter((chore) => chore.isActive !== false);
     const inactiveChores = allChores.filter((chore) => chore.isActive === false);
     if (activeChores.length <= 0 && !offAppInactiveExpanded) {
@@ -1399,7 +1451,7 @@ function renderAdminOffAppSection(kids) {
     const visibleChores = [];
     const unaddedChores = [];
     activeChores.forEach((chore) => {
-        if (chore?.enabled) {
+        if (chore?.enabled || chore?.pending || chore?.creditedToday || chore?.creditedEvent) {
             visibleChores.push(chore);
         } else {
             unaddedChores.push(chore);
@@ -1424,6 +1476,7 @@ function syncAdminStatusColumnWidth() {
 }
 
 function buildKidColumnHeader(kid) {
+    if (isHistoricalHome()) return '';
     const kidId = String(kid?.id || '');
     const name = String(kid?.name || '');
     if (!editMode) {
@@ -1512,7 +1565,7 @@ function buildKidRingSegmentsHtml({ total, complete, inProgress }) {
 }
 
 function buildTodayColumnHeader(kid) {
-    if (window.OfflineParentClient?.active) return '<th class="admin-matrix-status-head paradigm-status-column"></th>';
+    if (window.OfflineParentClient?.active || isHistoricalHome()) return '<th class="admin-matrix-status-head paradigm-status-column"></th>';
     const href = '/point-activity-report.html?ruleId=0';
     const eyeIconHtml = typeof window.icon === 'function'
         ? window.icon('eye', { size: 21, strokeWidth: 1.9 })
@@ -1556,7 +1609,7 @@ function buildMatrixRow(row, kids, options = {}) {
         categoryName: String(row.displayName || ''),
     });
     const reportHref = `/point-activity-report.html?${reportParams.toString()}`;
-    const subjectIcon = window.OfflineParentClient?.active
+    const subjectIcon = window.OfflineParentClient?.active || isHistoricalHome()
         ? `<span class="paradigm-subject-icon">${subjectIconHtml}</span>`
         : `<a class="paradigm-subject-icon admin-point-report-icon" href="${escapeHtml(reportHref)}" aria-label="View activity for ${escapeHtml(row.displayName)}" title="View activity history">${subjectIconHtml}</a>`;
     const cellsHtml = kids.map((kid) => buildMatrixCell(row, kid)).join('');
@@ -1576,9 +1629,14 @@ function buildMatrixRow(row, kids, options = {}) {
     `;
 }
 
+function hasHomeSession(kid, categoryKey) {
+    const status = kid?.todaySessionStatusByDeckCategory?.[categoryKey];
+    return Number(status?.sessionId ?? status?.session_id) > 0;
+}
+
 function buildTodayStatusCell(row, kid) {
     const kidId = String(kid?.id || '');
-    if (!getEffectiveKidCategoryOptedIn(kid, row.categoryKey)) {
+    if (!getEffectiveKidCategoryOptedIn(kid, row.categoryKey) && !hasHomeSession(kid, row.categoryKey)) {
         return '<td class="paradigm-status-column"></td>';
     }
     const statusMap = (kid && typeof kid.todaySessionStatusByDeckCategory === 'object')
@@ -1623,7 +1681,7 @@ function buildTodayStatusCell(row, kid) {
     const mainHtml = `${leadingIconHtml}<span>${escapeHtml(label)}</span>${resultLabelHtml}`;
     const viewIconHtml = !window.OfflineParentClient?.active && (typeof window.icon === 'function') ? window.icon('eye', { size: 14, strokeWidth: 2.4 }) : '';
     if (Number.isInteger(sessionId) && sessionId > 0) {
-        const href = `/kid-session-report.html?id=${encodeURIComponent(kidId)}&sessionId=${encodeURIComponent(sessionId)}`;
+        const href = window.AdminHomeDay?.reviewHref(`/kid-session-report.html?id=${encodeURIComponent(kidId)}&sessionId=${encodeURIComponent(sessionId)}`) || `/kid-session-report.html?id=${encodeURIComponent(kidId)}&sessionId=${encodeURIComponent(sessionId)}`;
         const ariaLabel = window.OfflineParentClient?.active ? `${label}. Review session.` : status === 'done'
             ? `Done, ${earnedPoints} points${resultPhrase ? `, ${resultPhrase}` : ''}. View latest session.`
             : `${label}. View session.`;
@@ -1670,6 +1728,7 @@ function buildRowOptInCheckbox(row, kid) {
 }
 
 function getEffectiveKidCategoryOptedIn(kid, categoryKey) {
+    if (isHistoricalHome()) return Boolean(kid?.todaySessionStatusByDeckCategory?.[categoryKey]?.sessionId);
     const kidId = String(kid?.id || '');
     const key = String(categoryKey || '');
     if (editState && editState[kidId] && Object.prototype.hasOwnProperty.call(editState[kidId], key)) {
@@ -1679,6 +1738,7 @@ function getEffectiveKidCategoryOptedIn(kid, categoryKey) {
 }
 
 function buildMatrixCell(row, kid) {
+    if (isHistoricalHome()) return '';
     const kidId = String(kid?.id || '');
     const baselineOptedIn = getEffectiveKidCategoryOptedIn(kid, row.categoryKey);
     const optedIn = baselineOptedIn;
@@ -1723,6 +1783,7 @@ function buildMatrixCell(row, kid) {
 }
 
 function bindMatrixInteractions(rows, kids) {
+    if (isHistoricalHome()) return;
     if (!adminMatrix) return;
     adminMatrix.querySelectorAll('[data-cell-toggle]').forEach((btn) => {
         btn.addEventListener('click', (event) => {
@@ -1793,6 +1854,7 @@ function toggleKidCategoryOptedIn(kidId, categoryKey) {
 // === 6. Matrix edit mode + per-kid debounced save
 // =====================================================================
 function enterEditMode() {
+    if (isHistoricalHome()) return;
     editMode = true;
     editState = buildEditStateFromKids(currentKids);
     renderMatrix();

@@ -9,6 +9,7 @@ from src.services.points import (insert_point_event, session_finalization_note, 
                                  get_family_rule, pull_in_app_chore_events_for_today)
 from src.services.writing_audio import ensure_type3_audio_dir
 from src.services import sheet_tasks
+from src.services.kid_today_sessions import normalize_logged_response_time_ms
 from .repository import load
 
 
@@ -30,11 +31,11 @@ def _grade(answer):
     return 1 if grade else -1
 
 
-def _duration(answer):
+def _duration(answer, behavior):
     ms = answer.get('responseTimeMs', 0)
     if not isinstance(ms, (int, float)) or not math.isfinite(ms) or ms < 0:
         raise ValueError('Invalid answer duration')
-    return min(round(ms), 24 * 3600 * 1000)
+    return normalize_logged_response_time_ms(ms, behavior)
 
 
 def upload(conn, shared, kid, package_id, device_id, manifest, records, files):
@@ -155,7 +156,7 @@ def upload(conn, shared, kid, package_id, device_id, manifest, records, files):
                     correct = _grade(answer)
                     if answer['grade']:
                         earned_count += 1
-                    result_id = conn.execute('INSERT INTO session_results(session_id,card_id,correct,response_time_ms,timestamp) VALUES (?,?,?,?,?) RETURNING id', [session_id, card_id, correct, _duration(answer), stamp]).fetchone()[0]
+                    result_id = conn.execute('INSERT INTO session_results(session_id,card_id,correct,response_time_ms,timestamp) VALUES (?,?,?,?,?) RETURNING id', [session_id, card_id, correct, _duration(answer, task['behavior']), stamp]).fetchone()[0]
                     if task['behavior'] == 'type_iv':
                         conn.execute('INSERT INTO type4_result_item(result_id,prompt,answer,distractor_answers,submitted_answers,submitted_grades) VALUES (?,?,?,?,?,?)', [result_id, card['prompt'], card['answer'], card.get('distractor_answers') or [], [str(answer.get('submittedAnswer') or '')], [correct]])
                     if task['behavior'] == 'type_iii':

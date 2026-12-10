@@ -204,6 +204,10 @@ async function handleDeleteSession(btn) {
 
 function resolveBackHref() {
     if (window.OfflineParentClient?.active) return '/admin.html';
+    const homeDay = params.get('homeDay');
+    if (homeDay && /^\d{4}-\d{2}-\d{2}$/.test(homeDay)) {
+        return `/admin.html?${new URLSearchParams({ day: homeDay })}`;
+    }
     if (!kidId) {
         return '/admin.html';
     }

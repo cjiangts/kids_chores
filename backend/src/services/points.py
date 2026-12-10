@@ -467,6 +467,19 @@ def list_enabled_off_app_chores(kid_conn, shared_conn, family_id):
     ]
 
 
+def list_recorded_off_app_chores(kid_conn, shared_conn, family_id, bounds):
+    """Historical rows come from activity, independently of current opt-in."""
+    rows = kid_conn.execute("""
+        SELECT rule_id FROM pending_off_app_chore WHERE submitted_at >= ? AND submitted_at < ?
+        UNION
+        SELECT rule_id FROM point_event WHERE created_at >= ? AND created_at < ?
+        ORDER BY rule_id
+    """, [*bounds, *bounds]).fetchall()
+    lookup = _load_rule_lookup(shared_conn, family_id, [row[0] for row in rows])
+    return [lookup[row[0]] for row in rows if row[0] in lookup
+            and lookup[row[0]]['ruleKind'] == RULE_KIND_OFF_APP_CHORE]
+
+
 def set_enabled_off_app_chores(kid_conn, shared_conn, family_id, rule_ids):
     normalized_ids = []
     for item in list(rule_ids or []):
@@ -493,10 +506,20 @@ def set_enabled_off_app_chores(kid_conn, shared_conn, family_id, rule_ids):
     return list_enabled_off_app_chores(kid_conn, shared_conn, family_id)
 
 
-def _family_day_bounds_utc(family_id, at_utc=None):
-    family_timezone = metadata.get_family_timezone(str(family_id))
+def _family_day_bounds_utc(family_id, at_utc=None, *, day=None, family_timezone=None):
+    family_timezone = family_timezone or metadata.get_family_timezone(str(family_id))
     tzinfo = ZoneInfo(family_timezone)
-    if at_utc is None:
+    if day is not None:
+        try:
+            selected = datetime.strptime(str(day), '%Y-%m-%d')
+            if selected.strftime('%Y-%m-%d') != str(day):
+                raise ValueError()
+        except (TypeError, ValueError):
+            raise ValueError('Day must use YYYY-MM-DD')
+        if selected.date() > datetime.now(tzinfo).date():
+            raise ValueError('Future days are not available')
+        ref_local = selected.replace(tzinfo=tzinfo)
+    elif at_utc is None:
         ref_local = datetime.now(tzinfo)
     else:
         ref_local = at_utc.replace(tzinfo=timezone.utc).astimezone(tzinfo)
@@ -542,11 +565,11 @@ def list_rule_ids_with_point_events_today(kid_conn, family_id, rule_ids):
     return {int(row[0] or 0) for row in rows if row and int(row[0] or 0) > 0}
 
 
-def list_latest_point_events_today_by_rule(kid_conn, family_id, rule_ids):
+def list_latest_point_events_today_by_rule(kid_conn, family_id, rule_ids, *, day=None):
     ids = sorted({int(item) for item in list(rule_ids or []) if int(item or 0) > 0})
     if not ids:
         return {}
-    day_start_utc, day_end_utc = _family_day_bounds_utc(family_id)
+    day_start_utc, day_end_utc = _family_day_bounds_utc(family_id, day=day)
     placeholders = ','.join(['?'] * len(ids))
     rows = kid_conn.execute(
         f"""
@@ -734,13 +757,15 @@ def apply_direct_rule_event(kid_conn, shared_conn, family_id, rule_id, *, points
     )
 
 
-def list_pending_off_app_chores(kid_conn, shared_conn, family_id):
+def list_pending_off_app_chores(kid_conn, shared_conn, family_id, *, day_bounds=None):
+    where = 'WHERE submitted_at >= ? AND submitted_at < ?' if day_bounds else ''
     rows = kid_conn.execute(
-        """
+        f"""
         SELECT pending_id, rule_id, submitted_at
         FROM pending_off_app_chore
+        {where}
         ORDER BY submitted_at ASC, pending_id ASC
-        """
+        """, list(day_bounds or [])
     ).fetchall()
     rule_ids = [int(row[1] or 0) for row in rows]
     lookup = _load_rule_lookup(shared_conn, family_id, rule_ids)
@@ -832,8 +857,7 @@ def cancel_pending_off_app_chore(kid_conn, shared_conn, family_id, pending_id):
     rule = get_family_rule(shared_conn, family_id, rule_id)
     if not rule or rule['ruleKind'] != RULE_KIND_OFF_APP_CHORE:
         raise ValueError('Off-app chore rule not found')
-    if has_point_event_for_rule_today(kid_conn, family_id, rule_id):
-        raise ValueError('This task has already been checked by a parent today')
+    # Cancel only this request. A score for another day must not block rejection.
     pending = _pending_row_to_payload(pending_row, {rule_id: rule})
     kid_conn.execute(
         "DELETE FROM pending_off_app_chore WHERE pending_id = ?",

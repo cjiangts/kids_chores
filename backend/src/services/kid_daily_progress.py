@@ -45,7 +45,7 @@ from src.services.kid_category_config import (
     get_category_session_card_count_for_kid,
     hydrate_kid_category_config_from_db,
 )
-from src.services.points import has_session_finalization_point_event
+from src.services.points import has_session_finalization_point_event, _family_day_bounds_utc
 from src.services.shared_deck_category import (
     get_session_behavior_type,
     get_shared_deck_category_meta_by_key,
@@ -453,6 +453,7 @@ def get_kid_today_session_status_by_deck_category(
     shared_conn=None,
     family_id=None,
     category_meta_by_key=None,
+    day=None,
 ):
     keys = [normalize_shared_deck_tag(key) for key in list(opted_in_category_keys or [])]
     keys = [key for key in keys if key]
@@ -482,16 +483,9 @@ def get_kid_today_session_status_by_deck_category(
 
     try:
         family_id = str(kid.get('familyId') or '')
-        effective_family_timezone = (
-            str(family_timezone).strip()
-            if str(family_timezone or '').strip()
-            else metadata.get_family_timezone(family_id)
+        day_start_utc, day_end_utc = _family_day_bounds_utc(
+            family_id, day=day, family_timezone=family_timezone,
         )
-        tzinfo = ZoneInfo(effective_family_timezone)
-        day_start_local = datetime.now(tzinfo).replace(hour=0, minute=0, second=0, microsecond=0)
-        day_end_local = day_start_local + timedelta(days=1)
-        day_start_utc = day_start_local.astimezone(timezone.utc).replace(tzinfo=None)
-        day_end_utc = day_end_local.astimezone(timezone.utc).replace(tzinfo=None)
         points_by_key = _get_today_in_app_points_by_deck_category(
             local_conn,
             shared_conn,
@@ -594,9 +588,12 @@ def get_kid_today_session_status_by_deck_category(
         from src.services.sheet_tasks import apply_sheet_statuses
         from src.services.parent_review import apply_parent_review_statuses
         from src.services.writing_candidates import apply_online_writing_shortages
-        apply_sheet_statuses(local_conn, kid, status_by_key)
+        apply_sheet_statuses(local_conn, kid, status_by_key, day=day)
         apply_online_writing_shortages(local_conn, kid, status_by_key, effective_category_meta_by_key)
-        return apply_parent_review_statuses(local_conn, status_by_key)
+        return apply_parent_review_statuses(
+            local_conn, status_by_key,
+            day_bounds=(day_start_utc, day_end_utc) if day else None,
+        )
     except Exception:
         return status_by_key
     finally:

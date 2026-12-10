@@ -63,18 +63,20 @@ def save_session_review(conn, session_id, grades):
     return {'session_id': session_id, 'category_key': session[0], 'completed_at': session[3]}
 
 
-def apply_parent_review_statuses(conn, statuses):
-    rows = conn.execute("""
+def apply_parent_review_statuses(conn, statuses, *, day_bounds=None):
+    day_filter = 'AND s.completed_at >= ? AND s.completed_at < ?' if day_bounds else ''
+    rows = conn.execute(f"""
         SELECT s.id, s.type, COUNT(r.id), COALESCE(s.planned_count, 0),
                COUNT(*) FILTER (WHERE r.correct = 0)
         FROM sessions s
         JOIN session_results r ON r.session_id = s.id
         WHERE s.practice_mode = 'parent_review' AND s.delivery_mode = 'online'
           AND s.completed_at IS NOT NULL
+          {day_filter}
         GROUP BY s.id, s.type, s.planned_count
         HAVING COUNT(*) FILTER (WHERE r.correct = 0) > 0
         ORDER BY s.id ASC
-    """).fetchall()
+    """, list(day_bounds or [])).fetchall()
     seen = set()
     for session_id, key, count, planned, ungraded in rows:
         if key not in statuses or key in seen or statuses[key].get('pendingReview'):

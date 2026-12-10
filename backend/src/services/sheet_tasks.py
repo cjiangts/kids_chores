@@ -125,10 +125,10 @@ def get_sheet_task(conn, session_id):
             'unique_character_count': int(row[2] or 0) if completion else 0, 'items': mapped}
 
 
-def current_sheet_task(conn, kid, category_key):
+def current_sheet_task(conn, kid, category_key, *, day=None):
     # A copying task belongs to the child's submission day even if a parent
     # confirms it later. Math sheets keep their existing completion-day rule.
-    start, end = _family_day_bounds_utc(kid['familyId'])
+    start, end = _family_day_bounds_utc(kid['familyId'], day=day)
     row = conn.execute("""
         SELECT id FROM sessions
         WHERE type = ? AND delivery_mode = 'sheet'
@@ -141,14 +141,14 @@ def current_sheet_task(conn, kid, category_key):
     return get_sheet_task(conn, int(row[0])) if row else None
 
 
-def sheet_summary(conn, kid, category_key):
+def sheet_summary(conn, kid, category_key, *, day=None):
     supported = bool(sheet_kind_for_category(category_key))
     if not supported:
         return {'supported': False, 'mode': 'online'}
     inventory = read_sheet_inventory(conn, category_key)
     remaining = len({assignment_unit_key(item) for item in inventory})
     target = sheet_target(conn, kid, category_key)
-    task = current_sheet_task(conn, kid, category_key)
+    task = current_sheet_task(conn, kid, category_key, day=day)
     available_today = int(task['planned_count']) if task else min(remaining, target)
     return {'supported': True, 'mode': delivery_mode(conn, category_key), 'remaining_count': remaining,
             'target_count': target, 'available_today': available_today,
@@ -311,10 +311,11 @@ def review_sheet_task(conn, shared_conn, kid, session_id, grades, *, confirmed=F
     return get_sheet_task(conn, session_id)
 
 
-def apply_sheet_statuses(conn, kid, statuses):
+def apply_sheet_statuses(conn, kid, statuses, *, day=None):
     modes = dict(conn.execute("SELECT category_key, task_delivery_mode FROM deck_category_opt_in").fetchall())
-    start, end = _family_day_bounds_utc(kid['familyId'])
-    rows = conn.execute("""
+    start, end = _family_day_bounds_utc(kid['familyId'], day=day)
+    include_pending = 'reviewed < COUNT(i.id) OR' if day is None else ''
+    rows = conn.execute(f"""
         SELECT s.id, s.type, s.completed_at, s.planned_count,
                COUNT(i.id),
                SUM(CASE WHEN (i.sheet_kind = 'type2' AND s.completed_at IS NOT NULL)
@@ -322,8 +323,7 @@ def apply_sheet_statuses(conn, kid, statuses):
         FROM sessions s JOIN sheet_session_items i ON i.session_id = s.id
         WHERE s.delivery_mode = 'sheet' AND (s.completed_at IS NOT NULL OR i.sheet_kind = 'type2')
         GROUP BY s.id, s.type, s.completed_at, s.planned_count, s.started_at
-        HAVING reviewed < COUNT(i.id)
-            OR (CASE WHEN BOOL_OR(i.sheet_kind = 'type2') THEN s.started_at ELSE s.completed_at END >= ?
+        HAVING {include_pending} (CASE WHEN BOOL_OR(i.sheet_kind = 'type2') THEN s.started_at ELSE s.completed_at END >= ?
                 AND CASE WHEN BOOL_OR(i.sheet_kind = 'type2') THEN s.started_at ELSE s.completed_at END < ?)
         ORDER BY s.id
     """, [start, end]).fetchall()
@@ -343,7 +343,7 @@ def apply_sheet_statuses(conn, kid, statuses):
     for key, status in statuses.items():
         if modes.get(key) != 'sheet':
             continue
-        summary = sheet_summary(conn, kid, key)
+        summary = sheet_summary(conn, kid, key, day=day)
         status.update({'taskDeliveryMode': 'sheet', 'sheetAvailableCount': summary['available_today'],
                        'sheetRemainingCount': summary['remaining_count'], 'sheetTargetCount': summary['target_count'], 'sheetShortage': summary['shortage']})
     return statuses

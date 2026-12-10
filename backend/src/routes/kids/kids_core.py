@@ -31,6 +31,8 @@ from src.routes.kids_constants import (
     TYPE_I_NON_CHINESE_DECK_MIX_FIELD,
 )
 from flask import send_file
+from zoneinfo import ZoneInfo
+from src.services.points import _family_day_bounds_utc
 from src.services import kid_avatar
 from src.services.deck_source_merge import get_shared_merged_source_decks_for_kid
 from src.services.kid_category_config import (
@@ -155,6 +157,14 @@ def get_kids():
         if is_admin_view:
             from src.services.offline.repository import current as current_offline_package
             family_timezone = metadata.get_family_timezone(family_id)
+            today_date = datetime.now(ZoneInfo(family_timezone)).date().isoformat()
+            home_day = request.args.get('day') or None
+            if home_day == 'today':
+                home_day = today_date
+            try:
+                _family_day_bounds_utc(family_id, day=home_day, family_timezone=family_timezone)
+            except ValueError as exc:
+                return jsonify({'error': str(exc)}), 400
             kids_with_admin_summary = []
             shared_conn = None
             try:
@@ -174,6 +184,22 @@ def get_kids():
                             category_meta_by_key=category_meta_by_key,
                             conn=conn,
                         )
+                        status_category_keys = opted_in_category_keys
+                        if home_day and conn is not None:
+                            start, end = _family_day_bounds_utc(
+                                family_id, day=home_day, family_timezone=family_timezone,
+                            )
+                            recorded_category_keys = [row[0] for row in conn.execute("""
+                                SELECT DISTINCT s.type FROM sessions s
+                                WHERE (CASE WHEN s.delivery_mode = 'sheet' AND EXISTS (
+                                    SELECT 1 FROM sheet_session_items i WHERE i.session_id = s.id AND i.sheet_kind = 'type2'
+                                ) THEN s.started_at ELSE COALESCE(s.completed_at, s.started_at) END) >= ?
+                                AND (CASE WHEN s.delivery_mode = 'sheet' AND EXISTS (
+                                    SELECT 1 FROM sheet_session_items i WHERE i.session_id = s.id AND i.sheet_kind = 'type2'
+                                ) THEN s.started_at ELSE COALESCE(s.completed_at, s.started_at) END) < ?
+                            """, [start, end]).fetchall()]
+                            status_category_keys = (recorded_category_keys if home_day < today_date
+                                                    else list(dict.fromkeys([*opted_in_category_keys, *recorded_category_keys])))
                         practice_target_by_deck_category = get_kid_practice_target_by_deck_category(
                             kid,
                             opted_in_category_keys,
@@ -203,12 +229,13 @@ def get_kids():
                         )
                         today_session_status_by_deck_category = get_kid_today_session_status_by_deck_category(
                             kid,
-                            opted_in_category_keys,
+                            status_category_keys,
                             conn=conn,
                             family_timezone=family_timezone,
                             shared_conn=shared_conn,
                             family_id=family_id,
                             category_meta_by_key=category_meta_by_key,
+                            day=home_day,
                         )
                         kids_with_admin_summary.append({
                             **kid,
@@ -220,6 +247,8 @@ def get_kids():
                             'todaySessionStatusByDeckCategory': today_session_status_by_deck_category,
                             **({'deckCategoryMetaByKey': category_meta_by_key} if include_admin_category_meta else {}),
                             'familyTimezone': family_timezone,
+                            'homeDate': home_day or today_date,
+                            'todayDate': today_date,
                             'avatarUrl': kid_avatar.avatar_url_for_kid(kid),
                         })
                     finally:
@@ -406,6 +435,24 @@ def create_kid():
 # ============================================================================
 # 2. Kid detail
 # ============================================================================
+
+@kids_bp.route('/kids/<kid_id>/home-calendar', methods=['GET'])
+def get_kid_home_calendar(kid_id):
+    from src.services.home_calendar import pending_review_days
+    kid = get_kid_for_family(kid_id)
+    if not kid:
+        return jsonify({'error': 'Kid not found'}), 404
+    month = request.args.get('month', '')
+    family_timezone = metadata.get_family_timezone(str(kid['familyId']))
+    conn = get_kid_connection_for(kid, read_only=True)
+    try:
+        days = pending_review_days(conn, month, family_timezone)
+        return jsonify({'pendingDays': days}), 200
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    finally:
+        conn.close()
+
 
 @kids_bp.route('/kids/<kid_id>', methods=['GET'])
 def get_kid(kid_id):
