@@ -22,6 +22,7 @@ from src.services.points import (
     list_point_events,
     point_calendar_markers,
     point_race_week_bounds_utc,
+    point_range_bounds_utc,
     pull_in_app_chore_events_for_today,
     review_pending_off_app_chore,
     set_enabled_off_app_chores,
@@ -162,12 +163,16 @@ def get_kid_points(kid_id):
         return error
     day = request.args.get('day')
     week = request.args.get('week')
+    start_day, end_day = request.args.get('startDay'), request.args.get('endDay')
     try:
-        if day and week:
-            raise ValueError('Choose either day or week')
-        bounds = point_race_week_bounds_utc(family_id, week) if week else (
-            _family_day_bounds_utc(family_id, day=day) if day else None
-        )
+        if sum((bool(day), bool(week), start_day is not None or end_day is not None)) > 1:
+            raise ValueError('Choose either day, week, or a date range')
+        if start_day is not None or end_day is not None:
+            bounds = point_range_bounds_utc(family_id, start_day, end_day)
+        elif week:
+            bounds = point_race_week_bounds_utc(family_id, week)
+        else:
+            bounds = _family_day_bounds_utc(family_id, day=day) if day else None
     except ValueError as exc:
         return jsonify({'error': str(exc)}), 400
     try:

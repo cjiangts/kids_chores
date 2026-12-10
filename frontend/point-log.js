@@ -46,7 +46,8 @@ let activeRewardType = '';
 let inactiveRulesExpanded = false;
 let pointDraft = { emoji: '', name: '', points: '0', note: '' };
 let pointData = { totalPoints: 0, events: [] };
-const pointDataByKid = new Map();
+const pointHistoryBuffer = window.PointHistoryBuffer.create({ fetchJson });
+let pointLoadVersion = 0;
 let selectedHistoryDayKey = '';
 let highlightedHistoryEventId = requestedHistoryEventId;
 let pointLogSuccessTimer = null;
@@ -54,15 +55,9 @@ const pointLogDayNavigation = window.DayNavigation.create('pointLog', {
     loadPointMarkers(kidId, month) {
         return fetchJson(`${API_BASE}/kids/${encodeURIComponent(kidId)}/points/calendar?month=${month}`);
     },
-    onSelect(day) {
-        const url = new URL(window.location.href);
-        url.searchParams.set('kidId', selectedKidId);
-        if (day === todayHistoryDayKey()) url.searchParams.delete('day');
-        else url.searchParams.set('day', day);
-        url.searchParams.delete('eventId');
-        window.location.assign(url.href);
-    },
+    onSelect: (day) => selectHistoryDay(day),
 });
+pointLogDayNavigation.showLoading(requestedHistoryDayKey);
 
 function escapeHtml(value) {
     return String(value || '')
@@ -415,8 +410,7 @@ function renderKids() {
             clearDraft();
             showError('');
             try {
-                await loadPointsForSelectedKid();
-                render();
+                if (await loadPointsForSelectedKid()) render();
             } catch (error) {
                 showError(error.message || 'Failed to load points.');
             }
@@ -654,15 +648,63 @@ async function loadPointsForSelectedKid({ force = false } = {}) {
         return;
     }
     const day = selectedHistoryDayKey || todayHistoryDayKey();
-    const cacheKey = `${selectedKidId}:${day}`;
-    const cached = pointDataByKid.get(cacheKey);
-    const data = (!force && cached)
-        ? cached
-        : await fetchJson(`${API_BASE}/kids/${encodeURIComponent(selectedKidId)}/points?${new URLSearchParams({ day })}`);
+    const kidId = selectedKidId;
+    const version = ++pointLoadVersion;
+    if (force) pointHistoryBuffer.invalidate();
+    const data = await pointHistoryBuffer.loadDay(kidId, day, selectedFamilyTimezone());
+    if (version !== pointLoadVersion || kidId !== selectedKidId || day !== selectedHistoryDayKey) return false;
     pointData = data || { totalPoints: 0, events: [] };
-    pointDataByKid.set(cacheKey, pointData);
     window.KidAppNavigation?.cacheKidAvatarPointData?.(selectedKidId, pointData);
+    return true;
 }
+
+async function selectHistoryDay(day, { updateUrl = true } = {}) {
+    if (!selectedKidId || !day || day > todayHistoryDayKey()) return;
+    const kidId = selectedKidId;
+    selectedHistoryDayKey = day;
+    highlightedHistoryEventId = 0;
+    pointHistory.__pointHistoryTimeDraft = null;
+    pointLogDayNavigation.close();
+    pointLogDayNavigation.update(day, todayHistoryDayKey());
+    updateComposerTitle();
+    showError('');
+    if (!pointHistoryBuffer.hasDay(kidId, day, selectedFamilyTimezone())) {
+        pointHistory.innerHTML = '<div class="point-empty" role="status">Loading activity…</div>';
+    }
+    pointHistory.setAttribute('aria-busy', 'true');
+    const version = pointLoadVersion + 1;
+    try {
+        if (!await loadPointsForSelectedKid()) return;
+        renderHistory();
+        if (updateUrl) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('kidId', kidId);
+            url.searchParams.delete('id');
+            if (day === todayHistoryDayKey()) url.searchParams.delete('day');
+            else url.searchParams.set('day', day);
+            url.searchParams.delete('eventId');
+            window.history.pushState(null, '', url);
+        }
+    } catch (error) {
+        if (version === pointLoadVersion && day === selectedHistoryDayKey && kidId === selectedKidId) {
+            pointHistory.innerHTML = '';
+            showError(error.message || 'Failed to load points.');
+        }
+    } finally {
+        if (version === pointLoadVersion && day === selectedHistoryDayKey && kidId === selectedKidId) pointHistory.setAttribute('aria-busy', 'false');
+    }
+}
+
+window.addEventListener('popstate', () => {
+    const params = new URLSearchParams(window.location.search);
+    const kidId = params.get('kidId') || params.get('id');
+    if (kids.some((kid) => String(kid.id) === kidId)) {
+        selectedKidId = kidId;
+        syncSelectedKidNavigation();
+        renderKids();
+    }
+    void selectHistoryDay(params.get('day') || todayHistoryDayKey(), { updateUrl: false });
+});
 
 async function loadInitialData() {
     showError('');
@@ -677,6 +719,10 @@ async function loadInitialData() {
     activeRewardType = defaultRewardTypeFromRules();
     syncSelectedKidNavigation();
     selectedHistoryDayKey = requestedHistoryDayKey || todayHistoryDayKey();
+    if (selectedKidId && selectedHistoryDayKey) {
+        pointLogDayNavigation.setKid({ id: selectedKidId });
+        pointLogDayNavigation.update(selectedHistoryDayKey, todayHistoryDayKey());
+    }
     clearDraft();
     await loadPointsForSelectedKid();
     render();
@@ -688,7 +734,7 @@ async function loadInitialData() {
 }
 
 async function refreshAfterMutation() {
-    await loadPointsForSelectedKid({ force: true });
+    if (!await loadPointsForSelectedKid({ force: true })) return;
     render();
     if (highlightedHistoryEventId > 0) {
         window.requestAnimationFrame(() => {

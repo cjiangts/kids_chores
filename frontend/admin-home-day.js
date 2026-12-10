@@ -33,6 +33,6 @@ window.AdminHomeDay = (() => {
         url.searchParams.set('homeDay', selectedDay);
         return url.href;
     }
-    return { update, setKid: navigation.setKid, withDay, reviewHref, requestedDay,
+    return { update, setKid: navigation.setKid, showLoading: () => navigation.showLoading(requestedDay), withDay, reviewHref, requestedDay,
         historicalDay: () => selectedDay && selectedDay !== today ? selectedDay : null };
 })();

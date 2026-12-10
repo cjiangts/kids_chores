@@ -29,6 +29,22 @@ window.DayNavigation = {
         const toggle = get('CalendarToggle');
         const status = get('CalendarStatus');
 
+        function showLoading(day = '') {
+            root.classList.remove('hidden');
+            root.setAttribute('aria-busy', 'true');
+            const date = /^\d{4}-\d{2}-\d{2}$/.test(day) ? new Date(`${day}T12:00:00Z`) : null;
+            if (date && !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day) {
+                const formatted = date.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
+                const weekday = date.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' });
+                get('DayLabel').textContent = `${formatted} · ${weekday}`;
+            } else {
+                get('DayLabel').textContent = 'Today';
+            }
+            get('PreviousDay').disabled = true;
+            get('NextDay').disabled = true;
+            toggle.disabled = true;
+        }
+
         function closeCalendar() {
             calendar.classList.add('hidden');
             toggle.setAttribute('aria-expanded', 'false');
@@ -140,6 +156,9 @@ window.DayNavigation = {
             selectedDay = day;
             today = todayDate;
             root.classList.remove('hidden');
+            root.setAttribute('aria-busy', 'false');
+            get('PreviousDay').disabled = false;
+            toggle.disabled = false;
             const date = new Date(`${selectedDay}T12:00:00Z`);
             const formatted = date.toLocaleDateString('en-US', {
                 timeZone: 'UTC', month: 'short', day: 'numeric',
@@ -156,6 +175,6 @@ window.DayNavigation = {
                 };
             }
         }
-        return { update, setKid, close: closeCalendar };
+        return { update, setKid, showLoading, close: closeCalendar };
     },
 };

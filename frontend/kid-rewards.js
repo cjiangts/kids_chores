@@ -17,6 +17,10 @@ let kids = [];
 let selectedKidId = '';
 let pointData = { totalPoints: 0, events: [] };
 const pointDataByKid = new Map();
+const pointHistoryBuffer = window.PointHistoryBuffer.create({ fetchJson });
+let pointLoadVersion = 0;
+let raceLoadVersion = 0;
+let loadedRaceWeek = '';
 let selectedHistoryDayKey = '';
 let raceLoading = true;
 let raceLoadError = false;
@@ -24,15 +28,9 @@ const kidRewardsDayNavigation = window.DayNavigation.create('kidRewards', {
     loadPointMarkers(kidId, month) {
         return fetchJson(`${API_BASE}/kids/${encodeURIComponent(kidId)}/points/calendar?month=${month}`);
     },
-    onSelect(day) {
-        const url = new URL(window.location.href);
-        url.searchParams.set('id', selectedKidId);
-        if (day === dayKey(new Date(), selectedFamilyTimezone())) url.searchParams.delete('day');
-        else url.searchParams.set('day', day);
-        url.searchParams.delete('eventId');
-        window.location.assign(url.href);
-    },
+    onSelect: (day) => selectHistoryDay(day),
 });
+kidRewardsDayNavigation.showLoading(requestedHistoryDayKey);
 
 function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -295,8 +293,7 @@ function renderKids() {
             syncSelectedKidNavigation();
             showError('');
             try {
-                await loadPointsForSelectedKid();
-                render();
+                if (await loadPointsForSelectedKid()) render();
             } catch (error) {
                 showError(error.message || 'Failed to load rewards.');
             }
@@ -338,27 +335,97 @@ async function loadPointsForSelectedKid() {
         return;
     }
     const day = selectedHistoryDayKey || dayKey(new Date(), selectedFamilyTimezone());
-    pointData = await fetchJson(`${API_BASE}/kids/${encodeURIComponent(selectedKidId)}/points?${new URLSearchParams({ day })}`);
+    const kidId = selectedKidId;
+    const version = ++pointLoadVersion;
+    const data = await pointHistoryBuffer.loadDay(kidId, day, selectedFamilyTimezone());
+    if (version !== pointLoadVersion || kidId !== selectedKidId || day !== selectedHistoryDayKey) return false;
+    pointData = data;
     window.KidAppNavigation?.cacheKidAvatarPointData?.(selectedKidId, pointData);
+    return true;
 }
+
+async function selectHistoryDay(day, { updateUrl = true } = {}) {
+    const timezone = selectedFamilyTimezone();
+    const today = dayKey(new Date(), timezone);
+    if (!selectedKidId || !day || day > today) return;
+    const kidId = selectedKidId;
+    selectedHistoryDayKey = day;
+    raceLoadVersion++;
+    kidRewardsDayNavigation.close();
+    kidRewardsDayNavigation.update(day, today);
+    showError('');
+    if (!pointHistoryBuffer.hasDay(kidId, day, timezone)) {
+        kidPointHistory.innerHTML = '<div class="point-empty" role="status">Loading activity…</div>';
+    }
+    kidPointHistory.setAttribute('aria-busy', 'true');
+    const version = pointLoadVersion + 1;
+    try {
+        if (!await loadPointsForSelectedKid()) return;
+        renderHistory();
+        void loadRacePoints();
+        if (updateUrl) {
+            const url = new URL(window.location.href);
+            url.searchParams.set('id', kidId);
+            url.searchParams.delete('kidId');
+            if (day === today) url.searchParams.delete('day');
+            else url.searchParams.set('day', day);
+            url.searchParams.delete('eventId');
+            window.history.pushState(null, '', url);
+        }
+    } catch (error) {
+        if (version === pointLoadVersion && day === selectedHistoryDayKey && kidId === selectedKidId) {
+            kidPointHistory.innerHTML = '';
+            showError(error.message || 'Failed to load points.');
+        }
+    } finally {
+        if (version === pointLoadVersion && day === selectedHistoryDayKey && kidId === selectedKidId) kidPointHistory.setAttribute('aria-busy', 'false');
+    }
+}
+
+window.addEventListener('popstate', () => {
+    const params = new URLSearchParams(window.location.search);
+    const kidId = params.get('id') || params.get('kidId');
+    if (kids.some((kid) => String(kid.id) === kidId)) {
+        selectedKidId = kidId;
+        syncSelectedKidNavigation();
+        renderKids();
+    }
+    void selectHistoryDay(params.get('day') || dayKey(new Date(), selectedFamilyTimezone()), { updateUrl: false });
+});
 
 async function loadRacePoints() {
     const week = weekStart(selectedHistoryDayKey);
+    const version = ++raceLoadVersion;
+    if (week === loadedRaceWeek) {
+        raceLoading = false;
+        raceLoadError = false;
+        renderRace();
+        return;
+    }
+    const day = selectedHistoryDayKey;
+    const timezone = selectedFamilyTimezone();
+    raceLoading = !kids.every((kid) => pointHistoryBuffer.hasWeek(String(kid.id), day, timezone));
+    if (raceLoading) renderRace();
     try {
         const entries = await Promise.all(kids.map(async (kid) => [
             String(kid.id),
-            await fetchJson(`${API_BASE}/kids/${encodeURIComponent(kid.id)}/points?${new URLSearchParams({ week })}`),
+            await pointHistoryBuffer.loadWeek(String(kid.id), day, timezone),
         ]));
+        if (version !== raceLoadVersion) return;
         entries.forEach(([kidId, data]) => {
             pointDataByKid.set(kidId, data);
             window.KidAppNavigation?.cacheKidAvatarPointData?.(kidId, data);
         });
+        loadedRaceWeek = week;
         raceLoadError = false;
     } catch (error) {
+        if (version !== raceLoadVersion) return;
         raceLoadError = true;
     } finally {
-        raceLoading = false;
-        renderRace();
+        if (version === raceLoadVersion) {
+            raceLoading = false;
+            renderRace();
+        }
     }
 }
 
@@ -369,6 +436,10 @@ async function loadInitialData() {
     selectedKidId = initialKidId();
     syncSelectedKidNavigation();
     selectedHistoryDayKey = requestedHistoryDayKey || dayKey(new Date(), selectedFamilyTimezone());
+    if (selectedKidId && selectedHistoryDayKey) {
+        kidRewardsDayNavigation.setKid({ id: selectedKidId });
+        kidRewardsDayNavigation.update(selectedHistoryDayKey, dayKey(new Date(), selectedFamilyTimezone()));
+    }
     await loadPointsForSelectedKid();
     render();
     loadRacePoints();

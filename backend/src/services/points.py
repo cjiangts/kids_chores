@@ -654,6 +654,19 @@ def list_point_events(kid_conn, shared_conn, family_id, *, limit=100, day_bounds
     return [_event_row_to_payload(row, lookup) for row in rows]
 
 
+def point_range_bounds_utc(family_id, start_day, end_day):
+    try:
+        days = [datetime.strptime(day, '%Y-%m-%d') for day in (start_day, end_day)]
+        if any(day.strftime('%Y-%m-%d') != raw for day, raw in zip(days, (start_day, end_day))):
+            raise ValueError()
+        if days[0] >= days[1]:
+            raise ValueError()
+    except (TypeError, ValueError):
+        raise ValueError('Date range must use YYYY-MM-DD with startDay before endDay')
+    tz = ZoneInfo(metadata.get_family_timezone(str(family_id)))
+    return tuple(day.replace(tzinfo=tz).astimezone(timezone.utc).replace(tzinfo=None) for day in days)
+
+
 def point_race_week_bounds_utc(family_id, week):
     """Include the selected Monday-Sunday week and its comparison week."""
     try:

@@ -84,6 +84,7 @@ let offAppInactiveExpanded = false;
 document.addEventListener('DOMContentLoaded', async () => {
     await window.OfflineParentClient?.ready;
     if (window.OfflineParentClient?.blocked) return;
+    if (!window.OfflineParentClient?.active) window.AdminHomeDay?.showLoading();
     if (typeof window.hydrateIcons === 'function') {
         window.hydrateIcons(document);
     }
@@ -190,24 +191,37 @@ function readKidsFromParentNavigationCache() {
         if (!window.sessionStorage) return null;
         const familyId = String(currentFamilyId || readCurrentFamilyNavigationPointer() || '').trim();
         if (!familyId) return null;
-        const raw = window.sessionStorage.getItem(buildParentNavCacheKey(familyId));
+        const requestedDay = window.AdminHomeDay?.requestedDay || '';
+        const raw = window.sessionStorage.getItem(buildParentNavCacheKey(familyId, requestedDay));
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         if (String(parsed?.familyId || '').trim() !== familyId) return null;
         const cachedAtMs = Number(parsed?.cachedAtMs || 0);
         if (!Number.isFinite(cachedAtMs) || cachedAtMs <= 0) return null;
         if ((Date.now() - cachedAtMs) > PARENT_NAV_CACHE_TTL_MS) return null;
+        const firstKid = parsed?.kids?.[0];
+        let today = '';
+        if (firstKid?.homeDate) {
+            today = new Intl.DateTimeFormat('en-CA', {
+                timeZone: firstKid.familyTimezone, year: 'numeric', month: '2-digit', day: '2-digit',
+            }).format(new Date());
+            if (firstKid.homeDate !== (requestedDay || today)) return null;
+        } else if (requestedDay) {
+            return null;
+        }
         adminCategoryMetaByKey = (parsed?.categoryMetaByKey && typeof parsed.categoryMetaByKey === 'object')
             ? parsed.categoryMetaByKey
             : {};
-        return Array.isArray(parsed?.kids) ? parsed.kids : null;
+        adminOffAppRuleCatalog = Array.isArray(parsed?.pointRuleCatalog) ? parsed.pointRuleCatalog : [];
+        return Array.isArray(parsed?.kids)
+            ? parsed.kids.map((kid) => today ? { ...kid, todayDate: today } : kid)
+            : null;
     } catch (error) {
         return null;
     }
 }
 
 function cacheKidsForParentNavigation(kids) {
-    if (window.AdminHomeDay?.requestedDay) return;
     try {
         if (!window.sessionStorage) return;
         const list = Array.isArray(kids) ? kids : [];
@@ -215,14 +229,43 @@ function cacheKidsForParentNavigation(kids) {
         if (!familyId) return;
         currentFamilyId = familyId;
         persistCurrentFamilyNavigationPointer(familyId);
-        window.sessionStorage.setItem(buildParentNavCacheKey(familyId), JSON.stringify({
+        const day = list[0]?.homeDate || window.AdminHomeDay?.requestedDay || '';
+        const payload = JSON.stringify({
             familyId,
             cachedAtMs: Date.now(),
             categoryMetaByKey: adminCategoryMetaByKey,
+            pointRuleCatalog: adminOffAppRuleCatalog,
             kids: list,
-        }));
+        });
+        if (day) window.sessionStorage.setItem(buildParentNavCacheKey(familyId, day), payload);
+        // Historical snapshots must never replace the ordinary Home cache.
+        if (!day || day === list[0]?.todayDate) {
+            window.sessionStorage.setItem(buildParentNavCacheKey(familyId), payload);
+        }
     } catch (error) {
         // ignore
+    }
+}
+
+async function prefetchPreviousAdminDay(kids) {
+    if (window.OfflineParentClient?.active || !kids[0]?.homeDate || !window.sessionStorage) return;
+    try {
+        const date = new Date(`${kids[0].homeDate}T12:00:00Z`);
+        date.setUTCDate(date.getUTCDate() - 1);
+        const day = date.toISOString().slice(0, 10);
+        const familyId = inferFamilyIdFromKids(kids);
+        if (!familyId) return;
+        const cached = JSON.parse(window.sessionStorage.getItem(buildParentNavCacheKey(familyId, day)) || 'null');
+        if (cached?.familyId === familyId && Date.now() - Number(cached.cachedAtMs || 0) < PARENT_NAV_CACHE_TTL_MS) return;
+        const response = await fetch(`${API_BASE}/kids?view=admin_compact&day=${day}`);
+        if (!response.ok) return;
+        const previousKids = await response.json();
+        if (currentFamilyId === familyId && Array.isArray(previousKids) && previousKids.length
+            && previousKids.every((kid) => kid.homeDate === day && String(kid.familyId) === familyId)) {
+            cacheKidsForParentNavigation(previousKids);
+        }
+    } catch (_) {
+        // Prefetch is optional; normal navigation still loads fresh data.
     }
 }
 
@@ -256,8 +299,8 @@ function inferFamilyIdFromKids(kids) {
     return '';
 }
 
-function buildParentNavCacheKey(familyId) {
-    return `${PARENT_NAV_CACHE_KEY_PREFIX}::${String(familyId || '').trim()}`;
+function buildParentNavCacheKey(familyId, day = '') {
+    return `${PARENT_NAV_CACHE_KEY_PREFIX}::${String(familyId || '').trim()}${day ? `::${day}` : ''}`;
 }
 
 function readCurrentFamilyNavigationPointer() {
@@ -311,8 +354,7 @@ async function fetchOkWithRetry(url, { retries = 3, delayMs = 500 } = {}) {
 }
 
 async function loadKids(options = {}) {
-    const preferNavigationCache = Boolean(options?.preferNavigationCache) && !window.OfflineParentClient?.active
-        && !window.AdminHomeDay?.requestedDay;
+    const preferNavigationCache = Boolean(options?.preferNavigationCache) && !window.OfflineParentClient?.active;
     let usedNavigationCache = false;
     try {
         showError('');
@@ -320,6 +362,7 @@ async function loadKids(options = {}) {
             const cachedKids = readKidsFromParentNavigationCache();
             if (cachedKids) {
                 currentKids = cachedKids;
+                window.AdminHomeDay?.update(currentKids[0]);
                 kidsLoaded = true;
                 renderAll();
                 usedNavigationCache = true;
@@ -341,10 +384,11 @@ async function loadKids(options = {}) {
         currentKids = Array.isArray(kids) ? kids : [];
         window.AdminHomeDay?.update(currentKids[0]);
         kidsLoaded = true;
-        if (!window.OfflineParentClient?.active && !window.AdminHomeDay?.requestedDay) cacheKidsForParentNavigation(currentKids);
+        if (!window.OfflineParentClient?.active) cacheKidsForParentNavigation(currentKids);
         offAppReviewPendingByKidId = new Map();
         typeIIIReviewPendingByKidId = new Map();
         renderAll();
+        void prefetchPreviousAdminDay(currentKids);
         Promise.allSettled([
             loadOffAppReviewPending(),
             loadTypeIIIReviewPending(),
