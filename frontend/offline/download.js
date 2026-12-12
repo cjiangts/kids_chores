@@ -68,19 +68,28 @@ window.OfflineDownload = (() => {
         const snapshots = Object.entries(setup.manifest.snapshots || {});
         const total = urls.length + snapshots.length;
         let completed = 0;
-        const progress = (stage = 'downloading') => onProgress({ stage, completed, total });
+        const progress = (stage = 'downloading', file = {}) => onProgress({ stage, completed, total, ...file });
+        const fileName = (url) => decodeURIComponent(new URL(url, location.origin).pathname.split('/').pop());
         progress();
         for (const [path, data] of snapshots) {
             signal?.throwIfAborted();
-            await cache.put(resourceUrl(path), new Response(JSON.stringify(data), {
+            const json = JSON.stringify(data);
+            const file = { fileName: fileName(path), fileSize: new Blob([json]).size };
+            progress('downloading', file);
+            await cache.put(resourceUrl(path), new Response(json, {
                 headers: { 'Content-Type': 'application/json' },
             }));
             completed += 1;
-            progress();
+            progress('downloading', file);
         }
         for (const url of urls) {
             signal?.throwIfAborted();
-            if (!(await cache.match(url))) {
+            const file = { fileName: fileName(url), fileSize: null };
+            progress('downloading', file);
+            const cached = await cache.match(url);
+            if (cached) {
+                file.fileSize = (await cached.blob()).size;
+            } else {
                 const response = await fetch(url, {
                     cache: 'no-store', signal, redirect: 'error',
                     headers: { 'X-Offline-Download': '1', 'X-Offline-Package': setup.id, 'X-Offline-Device': setup.deviceId },
@@ -98,11 +107,29 @@ window.OfflineDownload = (() => {
                 if (!new URL(url).pathname.endsWith('.html') && type.includes('text/html')) {
                     throw new Error(`The server did not return the expected file: ${new URL(url).pathname}`);
                 }
+                const length = response.headers.get('Content-Length');
+                if (length !== null && !response.headers.get('Content-Encoding')) file.fileSize = Number(length);
+                progress('downloading', file);
+                let received = 0;
+                let lastProgress = 0;
+                const body = response.body?.pipeThrough(new TransformStream({
+                    transform(chunk, controller) {
+                        received += chunk.byteLength;
+                        if (Date.now() - lastProgress >= 100) {
+                            lastProgress = Date.now();
+                            progress('downloading', { ...file, receivedBytes: received });
+                        }
+                        controller.enqueue(chunk);
+                    },
+                    flush() { file.fileSize = received; },
+                }));
                 // Cache.put completes after consuming the entire response body.
-                await cache.put(url, response);
+                await cache.put(url, body ? new Response(body, {
+                    status: response.status, statusText: response.statusText, headers: response.headers,
+                }) : response);
             }
             completed += 1;
-            progress();
+            progress('downloading', file);
         }
         progress('verifying');
         for (const url of [...urls, ...snapshots.map(([path]) => resourceUrl(path))]) {

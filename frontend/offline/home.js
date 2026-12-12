@@ -8,6 +8,12 @@
     const cancelBtn = document.getElementById('cancelOfflinePreparation');
     const progressEl = document.getElementById('offlineDownloadProgress');
     const statusEl = document.getElementById('offlineDownloadStatus');
+    const fileEl = document.getElementById('offlineDownloadFile');
+    function formatFileSize(bytes) {
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
     const progressBar = document.getElementById('offlineDownloadBar');
     let controller = null, downloadPromise = null, cancelling = false;
     function showError(message, status) {
@@ -328,12 +334,15 @@
             progressEl.classList.remove('hidden');
             downloadPromise = window.OfflineDownload.start(setup, {
                 signal: controller.signal,
-                onProgress({ stage, completed, total }) {
+                onProgress({ stage, completed, total, fileName, fileSize, receivedBytes }) {
                     const messages = { checking: 'Checking package…', installing: 'Setting up browser offline support…',
                         clearing_storage: 'Resetting offline IndexedDB…', storage_blocked: 'Close other app tabs to finish resetting offline storage…',
                         opening_storage: 'Opening offline file storage…', verifying: 'Checking saved files…',
                         activating: 'Activating offline mode…', complete: 'Package downloaded and activated.' };
                     statusEl.textContent = messages[stage] || `Downloading ${completed} / ${total} files`;
+                    fileEl.hidden = !fileName;
+                    fileEl.textContent = fileName ? `${fileName} · ${fileSize != null ? formatFileSize(fileSize)
+                        : receivedBytes != null ? `${formatFileSize(receivedBytes)} downloaded` : '…'}` : '';
                     progressBar.max = Math.max(1, total);
                     progressBar.value = completed;
                     cancelBtn.disabled = cancelling || ['clearing_storage', 'storage_blocked', 'activating', 'complete'].includes(stage);
