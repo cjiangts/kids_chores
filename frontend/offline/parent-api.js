@@ -4,20 +4,15 @@ globalThis.OfflineParentApi = (() => {
     const json = (...args) => globalThis.OfflinePracticeApi.json(...args);
     const id = (setup, task) => setup.manifest.tasks.indexOf(task) + 1;
     const available = (setup) => setup.manifest.tasks.filter((task) => task.date <= data().today(setup));
-    const unsettled = (record) => record && !['done', 'closed', 'not_started'].includes(record.status);
-    function selected(setup, all, key) {
-        const tasks = available(setup).filter((task) => task.categoryKey === key);
-        if (setup.reviewDate) return tasks.find((task) => task.date === setup.reviewDate);
-        return tasks.find((task) => unsettled(all[task.id]))
-            || tasks.find((task) => task.date === data().today(setup));
-    }
+    const selectedDay = (setup) => setup.reviewDate || data().today(setup);
+    const dayTasks = (setup) => setup.manifest.tasks.filter((task) => task.date === selectedDay(setup));
     function kid(setup, all) {
-        const payload = data().kidPayload(setup, all);
-        const keys = [...new Set(available(setup).filter((task) => !setup.reviewDate || task.date === setup.reviewDate).map((task) => task.categoryKey).filter(Boolean))];
+        const payload = data().kidPayload(setup, all, selectedDay(setup));
+        const keys = [...new Set(dayTasks(setup).map((task) => task.categoryKey).filter(Boolean))];
         payload.optedInDeckCategoryKeys = keys;
         payload.deckCategoryMetaByKey = Object.fromEntries(keys.map((key) => [key, payload.deckCategoryMetaByKey[key]]));
         for (const key of keys) {
-            const task = selected(setup, all, key);
+            const task = data().taskFor(setup, key, selectedDay(setup));
             if (!task) continue;
             const record = all[task.id];
             payload.practiceTargetByDeckCategory[key] = task.target;
@@ -25,20 +20,17 @@ globalThis.OfflineParentApi = (() => {
                 status: ['done', 'closed', 'pending_review'].includes(record?.status) ? 'done'
                     : record?.answers?.length || record?.status === 'in_progress' ? 'in_progress' : 'not_started',
                 pendingReview: record?.status === 'pending_review',
+                deliveryMode: task.delivery,
                 sessionId: record && record.status !== 'not_started' ? id(setup, task) : null,
             };
         }
         return payload;
     }
-    function offappTasks(setup, all) {
-        const tasks = available(setup).filter((task) => task.delivery === 'offapp');
-        if (setup.reviewDate) return tasks.filter((task) => task.date === setup.reviewDate);
-        return [...new Set(tasks.map((task) => task.ruleId))].map((ruleId) =>
-            tasks.find((task) => task.ruleId === ruleId && all[task.id]?.status === 'pending_review')
-            || tasks.find((task) => task.ruleId === ruleId && task.date === data().today(setup))).filter(Boolean);
+    function offappTasks(setup) {
+        return dayTasks(setup).filter((task) => task.delivery === 'offapp');
     }
     function offapp(setup, all) {
-        const chores = offappTasks(setup, all).map((task) => {
+        const chores = offappTasks(setup).map((task) => {
             const record = all[task.id];
             const rule = { ruleId: task.ruleId, name: task.name, emoji: task.emoji, ruleKind: 'off_app_chore', isActive: true };
             return { ...rule, pending: record?.status === 'pending_review' ? {

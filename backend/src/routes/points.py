@@ -360,7 +360,6 @@ def get_kid_off_app_chores(kid_id):
     if error:
         return error
     day = request.args.get('day') or None
-    filter_by_day = day is not None
     if day == 'today':
         day = None
     try:
@@ -375,11 +374,10 @@ def get_kid_off_app_chores(kid_id):
         enabled_chores = list_enabled_off_app_chores(kid_conn, shared_conn, family_id)
         enabled_rule_ids = [int(chore['ruleId']) for chore in enabled_chores]
         chores = enabled_chores
-        if filter_by_day:
-            recorded = list_recorded_off_app_chores(kid_conn, shared_conn, family_id, bounds)
-            chores = (recorded if historical else list({int(chore['ruleId']): chore
-                                                       for chore in [*enabled_chores, *recorded]}.values()))
-        pending = list_pending_off_app_chores(kid_conn, shared_conn, family_id, day_bounds=bounds if filter_by_day else None)
+        recorded = list_recorded_off_app_chores(kid_conn, shared_conn, family_id, bounds)
+        chores = (recorded if historical else list({int(chore['ruleId']): chore
+                                                   for chore in [*enabled_chores, *recorded]}.values()))
+        pending = list_pending_off_app_chores(kid_conn, shared_conn, family_id, day_bounds=bounds)
         pending_by_rule_id = {
             int(item.get('ruleId') or 0): item
             for item in pending

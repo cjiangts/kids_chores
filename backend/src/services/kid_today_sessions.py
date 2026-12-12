@@ -24,6 +24,7 @@ from src.routes.kids_constants import (
     SESSION_RESULT_PARTIAL,
 )
 from src.services.practice_mode import is_drill_session_practice_mode
+from src.services.task_dates import SESSION_TASK_TIME_SQL
 from src.services.shared_deck_category import get_session_behavior_type
 from src.services.shared_deck_normalize import (
     normalize_shared_deck_category_behavior,
@@ -58,7 +59,7 @@ def get_latest_retry_source_session_for_today(conn, kid, session_type):
 
     day_start_utc, day_end_utc = get_kid_today_bounds_utc(kid)
     row = conn.execute(
-        """
+        f"""
         SELECT
             s.id,
             COALESCE(s.planned_count, 0) AS planned_count,
@@ -72,8 +73,8 @@ def get_latest_retry_source_session_for_today(conn, kid, session_type):
           AND s.delivery_mode = 'online'
           AND s.practice_mode <> 'parent_review'
           AND s.completed_at IS NOT NULL
-          AND s.completed_at >= ?
-          AND s.completed_at < ?
+          AND {SESSION_TASK_TIME_SQL} >= ?
+          AND {SESSION_TASK_TIME_SQL} < ?
         GROUP BY s.id, s.planned_count, s.retry_best_rety_correct_count, s.completed_at, s.started_at
         ORDER BY COALESCE(s.completed_at, s.started_at) DESC, s.id DESC
         LIMIT 1
@@ -118,7 +119,7 @@ def get_latest_unfinished_session_for_today(conn, kid, session_type):
 
     day_start_utc, day_end_utc = get_kid_today_bounds_utc(kid)
     row = conn.execute(
-        """
+        f"""
         SELECT
             s.id,
             COALESCE(s.planned_count, 0) AS planned_count,
@@ -130,8 +131,8 @@ def get_latest_unfinished_session_for_today(conn, kid, session_type):
         WHERE s.type = ?
           AND s.delivery_mode = 'online'
           AND COALESCE(s.planned_count, 0) > 0
-          AND COALESCE(s.completed_at, s.started_at) >= ?
-          AND COALESCE(s.completed_at, s.started_at) < ?
+          AND {SESSION_TASK_TIME_SQL} >= ?
+          AND {SESSION_TASK_TIME_SQL} < ?
         GROUP BY s.id, s.planned_count, s.completed_at, s.started_at
         HAVING COUNT(sr.id) < COALESCE(s.planned_count, 0)
         ORDER BY COALESCE(s.completed_at, s.started_at) DESC, s.id DESC

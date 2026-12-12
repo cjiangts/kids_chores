@@ -51,6 +51,7 @@ from src.services.shared_deck_category import (
     get_shared_deck_category_meta_by_key,
 )
 from src.services.shared_deck_normalize import normalize_shared_deck_tag
+from src.services.task_dates import SESSION_TASK_TIME_SQL
 
 
 # =====================================================================
@@ -156,38 +157,20 @@ def get_kid_dashboard_stats(
         )
 
         rows = local_conn.execute(
-            """
+            f"""
             WITH todays_sessions AS (
                 SELECT
-                    id,
-                    type,
-                    planned_count,
-                    delivery_mode,
-                    practice_mode,
-                    completed_at,
-                    started_at,
-                    CASE
-                        WHEN completed_at IS NOT NULL
-                         AND completed_at >= ?
-                         AND completed_at < ?
-                        THEN 1 ELSE 0
-                    END AS completed_today,
-                    CASE
-                        WHEN started_at IS NOT NULL
-                         AND started_at >= ?
-                         AND started_at < ?
-                        THEN 1 ELSE 0
-                    END AS started_today
-                FROM sessions
-                WHERE (
-                    completed_at IS NOT NULL
-                    AND completed_at >= ?
-                    AND completed_at < ?
-                ) OR (
-                    started_at IS NOT NULL
-                    AND started_at >= ?
-                    AND started_at < ?
-                )
+                    s.id,
+                    s.type,
+                    s.planned_count,
+                    s.delivery_mode,
+                    s.practice_mode,
+                    s.completed_at,
+                    s.started_at,
+                    CASE WHEN s.completed_at IS NOT NULL THEN 1 ELSE 0 END AS completed_today,
+                    CASE WHEN s.started_at IS NOT NULL THEN 1 ELSE 0 END AS started_today
+                FROM sessions s
+                WHERE {SESSION_TASK_TIME_SQL} >= ? AND {SESSION_TASK_TIME_SQL} < ?
             ),
             unresolved_counts AS (
                 SELECT sr.session_id, COUNT(*) AS unresolved_count
@@ -224,16 +207,7 @@ def get_kid_dashboard_stats(
                 copy_items.item_count
             ORDER BY COALESCE(s.completed_at, s.started_at) ASC, s.id ASC
             """,
-            [
-                day_start_utc,
-                day_end_utc,
-                day_start_utc,
-                day_end_utc,
-                day_start_utc,
-                day_end_utc,
-                day_start_utc,
-                day_end_utc,
-            ]
+            [day_start_utc, day_end_utc]
         ).fetchall()
 
         today_counts = defaultdict(int)
@@ -444,17 +418,18 @@ def get_kid_ungraded_type_iii_count(kid, *, type_iii_category_keys=None, conn=No
             local_conn.close()
 
 
-def get_kid_today_session_status_by_deck_category(
+def get_kid_session_status_by_deck_category(
     kid,
     opted_in_category_keys,
     *,
+    day,
     conn=None,
     family_timezone=None,
     shared_conn=None,
     family_id=None,
     category_meta_by_key=None,
-    day=None,
 ):
+    """Status for one explicit family-local task day, never a review backlog."""
     keys = [normalize_shared_deck_tag(key) for key in list(opted_in_category_keys or [])]
     keys = [key for key in keys if key]
     keys = list(dict.fromkeys(keys))
@@ -519,17 +494,7 @@ def get_kid_today_session_status_by_deck_category(
             FROM sessions s
             LEFT JOIN session_results sr ON sr.session_id = s.id
             WHERE s.type IN ({placeholders})
-              AND (
-                (
-                    s.started_at IS NOT NULL
-                    AND s.started_at >= ?
-                    AND s.started_at < ?
-                ) OR (
-                    s.completed_at IS NOT NULL
-                    AND s.completed_at >= ?
-                    AND s.completed_at < ?
-                )
-              )
+              AND {SESSION_TASK_TIME_SQL} >= ? AND {SESSION_TASK_TIME_SQL} < ?
             GROUP BY
                 s.id,
                 s.type,
@@ -544,8 +509,6 @@ def get_kid_today_session_status_by_deck_category(
                 SESSION_RESULT_PARTIAL,
                 SESSION_RESULT_PARTIAL,
                 *keys,
-                day_start_utc,
-                day_end_utc,
                 day_start_utc,
                 day_end_utc,
             ],
@@ -588,11 +551,12 @@ def get_kid_today_session_status_by_deck_category(
         from src.services.sheet_tasks import apply_sheet_statuses
         from src.services.parent_review import apply_parent_review_statuses
         from src.services.writing_candidates import apply_online_writing_shortages
-        apply_sheet_statuses(local_conn, kid, status_by_key, day=day)
+        apply_sheet_statuses(local_conn, kid, status_by_key, day=day,
+                             day_bounds=(day_start_utc, day_end_utc))
         apply_online_writing_shortages(local_conn, kid, status_by_key, effective_category_meta_by_key)
         return apply_parent_review_statuses(
             local_conn, status_by_key,
-            day_bounds=(day_start_utc, day_end_utc) if day else None,
+            day_bounds=(day_start_utc, day_end_utc),
         )
     except Exception:
         return status_by_key
@@ -701,8 +665,8 @@ def get_kid_daily_completed_by_deck_category(kid, opted_in_category_keys, today_
             SELECT s.type, COUNT(*)
             FROM sessions s
             WHERE s.completed_at IS NOT NULL
-              AND s.completed_at >= ?
-              AND s.completed_at < ?
+              AND {SESSION_TASK_TIME_SQL} >= ?
+              AND {SESSION_TASK_TIME_SQL} < ?
               AND s.type IN ({placeholders})
             GROUP BY s.type
             """,

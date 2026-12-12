@@ -77,7 +77,7 @@ from src.services.kid_daily_progress import (
     get_kid_opted_in_deck_category_keys,
     get_kid_practice_target_by_deck_category,
     get_kid_scoped_db_relpath,
-    get_kid_today_session_status_by_deck_category,
+    get_kid_session_status_by_deck_category,
     get_kid_ungraded_type_iii_count,
     get_type_iii_category_keys,
 )
@@ -94,6 +94,7 @@ from src.services.points import (
     session_finalization_note,
 )
 from src.services.session_delete import delete_session_with_recompute
+from src.services.task_dates import SESSION_TASK_TIME_SQL
 from src.services.shared_deck_category import (
     get_session_behavior_type,
     get_shared_deck_categories,
@@ -189,14 +190,9 @@ def get_kids():
                             start, end = _family_day_bounds_utc(
                                 family_id, day=home_day, family_timezone=family_timezone,
                             )
-                            recorded_category_keys = [row[0] for row in conn.execute("""
+                            recorded_category_keys = [row[0] for row in conn.execute(f"""
                                 SELECT DISTINCT s.type FROM sessions s
-                                WHERE (CASE WHEN s.delivery_mode = 'sheet' AND EXISTS (
-                                    SELECT 1 FROM sheet_session_items i WHERE i.session_id = s.id AND i.sheet_kind = 'type2'
-                                ) THEN s.started_at ELSE COALESCE(s.completed_at, s.started_at) END) >= ?
-                                AND (CASE WHEN s.delivery_mode = 'sheet' AND EXISTS (
-                                    SELECT 1 FROM sheet_session_items i WHERE i.session_id = s.id AND i.sheet_kind = 'type2'
-                                ) THEN s.started_at ELSE COALESCE(s.completed_at, s.started_at) END) < ?
+                                WHERE {SESSION_TASK_TIME_SQL} >= ? AND {SESSION_TASK_TIME_SQL} < ?
                             """, [start, end]).fetchall()]
                             status_category_keys = (recorded_category_keys if home_day < today_date
                                                     else list(dict.fromkeys([*opted_in_category_keys, *recorded_category_keys])))
@@ -227,7 +223,7 @@ def get_kids():
                             opted_in_category_keys,
                             today_star_tiers=today_star_tiers,
                         )
-                        today_session_status_by_deck_category = get_kid_today_session_status_by_deck_category(
+                        today_session_status_by_deck_category = get_kid_session_status_by_deck_category(
                             kid,
                             status_category_keys,
                             conn=conn,
@@ -235,7 +231,7 @@ def get_kids():
                             shared_conn=shared_conn,
                             family_id=family_id,
                             category_meta_by_key=category_meta_by_key,
-                            day=home_day,
+                            day=home_day or today_date,
                         )
                         kids_with_admin_summary.append({
                             **kid,
@@ -522,7 +518,7 @@ def get_kid(kid_id):
             shared_conn = None
             try:
                 shared_conn = get_shared_decks_connection(read_only=True)
-                today_session_status_by_deck_category = get_kid_today_session_status_by_deck_category(
+                today_session_status_by_deck_category = get_kid_session_status_by_deck_category(
                     kid,
                     opted_in_category_keys,
                     conn=conn,
@@ -530,6 +526,7 @@ def get_kid(kid_id):
                     shared_conn=shared_conn,
                     family_id=family_id,
                     category_meta_by_key=category_meta_by_key,
+                    day=datetime.now(ZoneInfo(family_timezone)).date().isoformat(),
                 )
             except Exception:
                 today_session_status_by_deck_category = {}

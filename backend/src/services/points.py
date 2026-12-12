@@ -1,10 +1,13 @@
 """Family point rules and kid-local point event helpers."""
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
+from threading import RLock
 
 from src.db import metadata
 from src.routes.kids_constants import SESSION_RESULT_PARTIAL, SESSION_RESULT_WRONG_UNRESOLVED
 from src.services.shared_deck_normalize import normalize_shared_deck_tag
+
+OFF_APP_SUBMIT_LOCK = RLock()
 
 RULE_KIND_IN_APP_CHORE = 'in_app_chore'
 RULE_KIND_OFF_APP_CHORE = 'off_app_chore'
@@ -531,8 +534,8 @@ def _family_day_bounds_utc(family_id, at_utc=None, *, day=None, family_timezone=
     )
 
 
-def has_point_event_for_rule_today(kid_conn, family_id, rule_id):
-    day_start_utc, day_end_utc = _family_day_bounds_utc(family_id)
+def has_point_event_for_rule_today(kid_conn, family_id, rule_id, *, day_bounds=None):
+    day_start_utc, day_end_utc = day_bounds or _family_day_bounds_utc(family_id)
     row = kid_conn.execute(
         """
         SELECT COUNT(*)
@@ -846,22 +849,34 @@ def submit_off_app_chore(kid_conn, shared_conn, family_id, rule_id):
     ).fetchone()
     if not enabled:
         raise ValueError('Off-app chore is not enabled for this kid')
-    pending = kid_conn.execute(
-        "SELECT pending_id FROM pending_off_app_chore WHERE rule_id = ? LIMIT 1",
-        [rule['ruleId']],
-    ).fetchone()
-    if pending:
-        raise ValueError('Off-app chore is already pending review')
-    if has_point_event_for_rule_today(kid_conn, family_id, rule['ruleId']):
-        raise ValueError('Off-app chore already has points today')
-    row = kid_conn.execute(
-        """
-        INSERT INTO pending_off_app_chore (rule_id, submitted_at)
-        VALUES (?, ?)
-        RETURNING pending_id, rule_id, submitted_at
-        """,
-        [rule['ruleId'], _utc_now_naive()],
-    ).fetchone()
+    # Scope both duplicate checks and the new record to the same captured day.
+    # Serialize check+insert so double taps cannot create two pending records.
+    with OFF_APP_SUBMIT_LOCK:
+        submitted_at = _utc_now_naive()
+        bounds = _family_day_bounds_utc(family_id, at_utc=submitted_at)
+        kid_conn.execute('BEGIN TRANSACTION')
+        try:
+            pending = kid_conn.execute(
+                """SELECT pending_id FROM pending_off_app_chore
+                   WHERE rule_id = ? AND submitted_at >= ? AND submitted_at < ? LIMIT 1""",
+                [rule['ruleId'], *bounds],
+            ).fetchone()
+            if pending:
+                raise ValueError('Off-app chore is already pending review today')
+            if has_point_event_for_rule_today(kid_conn, family_id, rule['ruleId'], day_bounds=bounds):
+                raise ValueError('Off-app chore already has points today')
+            row = kid_conn.execute(
+                """
+                INSERT INTO pending_off_app_chore (rule_id, submitted_at)
+                VALUES (?, ?)
+                RETURNING pending_id, rule_id, submitted_at
+                """,
+                [rule['ruleId'], submitted_at],
+            ).fetchone()
+            kid_conn.execute('COMMIT')
+        except Exception:
+            kid_conn.execute('ROLLBACK')
+            raise
     return _pending_row_to_payload(row, {rule['ruleId']: rule})
 
 

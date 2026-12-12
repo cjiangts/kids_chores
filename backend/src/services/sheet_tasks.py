@@ -12,6 +12,7 @@ from src.services.shared_deck_category import get_shared_deck_category_meta_by_k
 from src.services.type4_generator_definitions import get_shared_deck_generator_definitions_by_deck_ids
 from src.services.type4_print_layout import build_type_iv_print_sheet_layout, get_type_iv_print_sheet_paper_spec
 from src.services.type4_print_sheet import build_type_iv_print_pages, get_type_iv_print_sheet_record, paginate_type_iv_print_sheet_rendered_rows
+from src.services.task_dates import SESSION_TASK_TIME_SQL
 
 SHEET_TASK_LOCK = RLock()
 
@@ -126,17 +127,13 @@ def get_sheet_task(conn, session_id):
 
 
 def current_sheet_task(conn, kid, category_key, *, day=None):
-    # A copying task belongs to the child's submission day even if a parent
-    # confirms it later. Math sheets keep their existing completion-day rule.
+    # Submission creates the sheet session; later review never moves its day.
     start, end = _family_day_bounds_utc(kid['familyId'], day=day)
-    row = conn.execute("""
-        SELECT id FROM sessions
-        WHERE type = ? AND delivery_mode = 'sheet'
-          AND (CASE WHEN EXISTS (SELECT 1 FROM sheet_session_items i WHERE i.session_id = sessions.id AND i.sheet_kind = 'type2')
-                    THEN started_at ELSE completed_at END) >= ?
-          AND (CASE WHEN EXISTS (SELECT 1 FROM sheet_session_items i WHERE i.session_id = sessions.id AND i.sheet_kind = 'type2')
-                    THEN started_at ELSE completed_at END) < ?
-        ORDER BY started_at DESC, id DESC LIMIT 1
+    row = conn.execute(f"""
+        SELECT s.id FROM sessions s
+        WHERE s.type = ? AND s.delivery_mode = 'sheet'
+          AND {SESSION_TASK_TIME_SQL} >= ? AND {SESSION_TASK_TIME_SQL} < ?
+        ORDER BY s.started_at DESC, s.id DESC LIMIT 1
     """, [category_key, start, end]).fetchone()
     return get_sheet_task(conn, int(row[0])) if row else None
 
@@ -311,10 +308,9 @@ def review_sheet_task(conn, shared_conn, kid, session_id, grades, *, confirmed=F
     return get_sheet_task(conn, session_id)
 
 
-def apply_sheet_statuses(conn, kid, statuses, *, day=None):
+def apply_sheet_statuses(conn, kid, statuses, *, day, day_bounds):
     modes = dict(conn.execute("SELECT category_key, task_delivery_mode FROM deck_category_opt_in").fetchall())
-    start, end = _family_day_bounds_utc(kid['familyId'], day=day)
-    include_pending = 'reviewed < COUNT(i.id) OR' if day is None else ''
+    start, end = day_bounds
     rows = conn.execute(f"""
         SELECT s.id, s.type, s.completed_at, s.planned_count,
                COUNT(i.id),
@@ -323,8 +319,7 @@ def apply_sheet_statuses(conn, kid, statuses, *, day=None):
         FROM sessions s JOIN sheet_session_items i ON i.session_id = s.id
         WHERE s.delivery_mode = 'sheet' AND (s.completed_at IS NOT NULL OR i.sheet_kind = 'type2')
         GROUP BY s.id, s.type, s.completed_at, s.planned_count, s.started_at
-        HAVING {include_pending} (CASE WHEN BOOL_OR(i.sheet_kind = 'type2') THEN s.started_at ELSE s.completed_at END >= ?
-                AND CASE WHEN BOOL_OR(i.sheet_kind = 'type2') THEN s.started_at ELSE s.completed_at END < ?)
+        HAVING {SESSION_TASK_TIME_SQL} >= ? AND {SESSION_TASK_TIME_SQL} < ?
         ORDER BY s.id
     """, [start, end]).fetchall()
     pending = {}

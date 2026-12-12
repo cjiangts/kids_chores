@@ -9,7 +9,7 @@ globalThis.OfflinePracticeData = (() => {
         return `${parts.year}-${parts.month}-${parts.day}`;
     }
     const records = async (setup) => await store().readValue(recordKey(setup)) || {};
-    const taskFor = (setup, category) => setup.manifest.tasks.find((task) => task.date === today(setup) && task.categoryKey === category);
+    const taskFor = (setup, category, day = today(setup)) => setup.manifest.tasks.find((task) => task.date === day && task.categoryKey === category);
     function pendingTask(setup, pendingId) {
         const id = decodeURIComponent(String(pendingId || '').split(':')[1] || '');
         const task = setup.manifest.tasks.find((item) => item.id === id && item.date <= today(setup));
@@ -115,7 +115,7 @@ globalThis.OfflinePracticeData = (() => {
             record.submittedAt = new Date().toISOString();
         });
     }
-    function kidPayload(setup, all) {
+    function kidPayload(setup, all, day = today(setup)) {
         const manifest = setup.manifest;
         const config = manifest.practiceConfig || {};
         const meta = { ...config.categoryMetaByKey };
@@ -127,9 +127,9 @@ globalThis.OfflinePracticeData = (() => {
         }
         const completed = {}, tried = {}, right = {}, status = {}, percent = {}, dailyTarget = {};
         for (const [key, target] of Object.entries(targets)) {
-            const task = taskFor(setup, key);
+            const task = taskFor(setup, key, day);
             const record = task ? all[task.id] : null;
-            const alreadyDone = !task && today(setup) === manifest.startDate && manifest.completedToday?.includes(meta[key]?.display_name);
+            const alreadyDone = !task && day === manifest.startDate && manifest.completedToday?.includes(meta[key]?.display_name);
             targets[key] = task?.target || (alreadyDone ? target : 0);
             const answers = (record?.answers || []).filter(Boolean);
             tried[key] = alreadyDone ? target : task?.delivery === 'sheet' && record?.status === 'pending_review' ? task.target : answers.length;
