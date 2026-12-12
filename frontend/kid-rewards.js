@@ -440,6 +440,8 @@ async function loadRacePoints() {
 }
 
 async function loadInitialData() {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     showError('');
     const kidsData = await window.FamilyKidsCache.load(fetchJson);
     kids = Array.isArray(kidsData) ? kidsData : [];

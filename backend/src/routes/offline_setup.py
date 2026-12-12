@@ -32,6 +32,9 @@ def get_setup_options():
 @offline_setup_bp.post('/offline/setup')
 def create_setup():
     payload = request.get_json(silent=True) or {}
+    from src.services.frontend_release import release
+    if payload.get('appRelease') != release()['version']:
+        return jsonify({'error': 'Refresh the app from Home before preparing a new offline package.'}), 409
     kid = get_kid_for_family(payload.get('kidId'))
     if not kid:
         return jsonify({'error': 'Kid not found'}), 404
@@ -81,7 +84,8 @@ def package_status(package_id):
         conn = get_kid_connection_for(kid)
         try:
             package = repository.load(conn, package_id, request.headers.get('X-Offline-Device') or '')
-            return {'id': package['id'], 'status': package['status'], 'assets': lifecycle.assets(),
+            from src.services.frontend_release import release
+            return {'id': package['id'], 'status': package['status'], 'appRelease': release()['version'], 'assets': lifecycle.assets(),
                     'practiceConfig': planning.practice_config(conn, kid)}
         finally:
             conn.close()

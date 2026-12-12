@@ -7,6 +7,8 @@ const next = params.get('next') || '/family-home.html';
 const CURRENT_FAMILY_ID_STORAGE_KEY = 'current_family_id_v1';
 
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     await maybeRedirect();
 });
 

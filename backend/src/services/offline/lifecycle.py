@@ -11,10 +11,25 @@ FRONTEND = Path(__file__).resolve().parents[4] / 'frontend'
 
 def assets():
     result = set()
-    queue = ['/offline/home.html', '/offline/practice-data.js', '/offline/practice-api.js', '/offline/parent-api.js', '/admin.html', '/kid-session-report.html', '/kid-practice-home.html', '/kid-practice.html', '/writing-sheet-print.html', '/math-sheet-print.html']
+    # Dynamic bootstrap dependencies must be listed explicitly; HTML scanning
+    # alone cannot discover modules loaded only after selecting offline mode.
+    queue = ['/offline/home.html', '/family-home.html', '/family-login.html',
+             '/offline/store.js', '/offline/download.js', '/offline/upload.js',
+             '/offline/parent-auth.js', '/offline/parent-client.js', '/offline/parent.css',
+             '/offline/practice-client.js', '/offline/routing.js', '/offline/entry.js',
+             '/offline/entry.css', '/admin.html', '/kid-session-report.html',
+             '/kid-practice-home.html', '/kid-practice.html',
+             '/writing-sheet-print.html', '/math-sheet-print.html']
     import re
     while queue:
         url = queue.pop()
+        if url == '/family-login.html':
+            result.add(url)
+            queue.append('/index.html')
+            continue
+        if url == '/chinese-strokes-data.js':
+            result.add(url)
+            continue
         path = FRONTEND / url.lstrip('/').split('?', 1)[0]
         if url in result or not path.is_file():
             continue
@@ -46,6 +61,8 @@ def prepare(kid, package_id, device_id, parent_auth):
             report = handoff.inspect(conn, kid)
             handoff.require_ready(report)
             manifest = planning.build(conn, shared, kid, package, report)
+            from src.services.frontend_release import release
+            manifest['appRelease'] = release()['version']
             manifest['parentAuth'] = parent_auth
             manifest['assets'] = list(dict.fromkeys(manifest['assets'] + assets()))
             manifest['deviceId'] = device_id

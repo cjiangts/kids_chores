@@ -344,7 +344,9 @@ function updateSheetTitle(sheet) {
     sheetTitle.textContent = `Sheet #${displaySheetNumber || '___'}`;
 }
 
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     const backLink = document.getElementById('backToSheetManage');
     if (backLink) {
         const backParams = new URLSearchParams({ id: kidId });

@@ -1,6 +1,16 @@
 // Device-owned offline package storage. No plaintext passwords or login tokens.
 globalThis.OfflineSetupStore = (() => {
     let database;
+    function runtimeState(setup) {
+        return {
+            mode: setup.status === 'active' ? 'offline' : setup.status === 'completed' ? 'returning' : 'preparing',
+            packageId: setup.id, kidId: setup.kidId, release: setup.manifest?.appRelease,
+        };
+    }
+    function publishMode(state) {
+        globalThis.AppRuntime?.updateMode(state.mode);
+        notifyBindingChanged();
+    }
     function notifyBindingChanged() {
         if (!('BroadcastChannel' in globalThis)) return;
         try {
@@ -45,9 +55,11 @@ globalThis.OfflineSetupStore = (() => {
     async function saveSetup(setup) {
         const db = await open();
         return new Promise((resolve, reject) => {
-            const tx = db.transaction('setups', 'readwrite');
+            const tx = db.transaction(['setups', 'metadata'], 'readwrite');
             tx.objectStore('setups').put(setup);
-            tx.oncomplete = () => { notifyBindingChanged(); resolve(); };
+            const state = runtimeState(setup);
+            tx.objectStore('metadata').put(state, 'app-runtime');
+            tx.oncomplete = () => { publishMode(state); resolve(); };
             tx.onabort = () => reject(tx.error || new Error('Could not save offline setup on this device.'));
         });
     }
@@ -110,6 +122,7 @@ globalThis.OfflineSetupStore = (() => {
         return new Promise((resolve, reject) => {
             const tx = db.transaction(['metadata', 'setups'], 'readwrite');
             tx.objectStore('setups').delete(id);
+            tx.objectStore('metadata').put({ mode: 'returning' }, 'app-runtime');
             const cursor = tx.objectStore('metadata').openCursor();
             cursor.onsuccess = () => {
                 const item = cursor.result;
@@ -118,7 +131,7 @@ globalThis.OfflineSetupStore = (() => {
                     || String(item.key).startsWith(`audio:${id}:`)) item.delete();
                 item.continue();
             };
-            tx.oncomplete = () => { notifyBindingChanged(); resolve(); };
+            tx.oncomplete = () => { publishMode({ mode: 'returning' }); resolve(); };
             tx.onabort = () => reject(tx.error || new Error('Could not delete local offline data.'));
         });
     }
@@ -173,6 +186,7 @@ globalThis.OfflineSetupStore = (() => {
             const tx = fresh.transaction(['metadata', 'setups'], 'readwrite');
             tx.objectStore('metadata').put(id, 'deviceId');
             if (setup) tx.objectStore('setups').put(setup);
+            if (setup) tx.objectStore('metadata').put(runtimeState(setup), 'app-runtime');
             if (auth) tx.objectStore('metadata').put(auth, `parent-auth:${setup.id}`);
             tx.oncomplete = () => { notifyBindingChanged(); resolve(); };
             tx.onabort = () => reject(tx.error || new Error('Could not restore package preparation after storage reset.'));

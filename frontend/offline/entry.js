@@ -130,7 +130,7 @@ window.OfflineEntry = (() => {
                 const deviceId = await window.OfflineSetupStore.deviceId();
                 const response = await fetch('/api/offline/setup', {
                     method: 'POST', headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ kidId: kid.id, days, deviceId }),
+                    body: JSON.stringify({ kidId: kid.id, days, deviceId, appRelease: window.AppRuntime.release }),
                 });
                 const payload = await response.json();
                 if (!response.ok) {

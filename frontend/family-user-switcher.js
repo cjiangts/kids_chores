@@ -160,12 +160,14 @@
             title: `Switch user from ${user.name}`,
             showPoints: user.mode === 'kid',
         });
-        if (user.mode === 'kid') {
+        if (user.mode === 'kid' && !window.AppRuntime?.isOffline) {
             loadKidPoints(container, user.kidId);
         }
     }
 
-    function boot() {
+    async function boot() {
+        await window.AppRuntime?.ready;
+        if (window.AppRuntime?.blocked) return;
         document.querySelectorAll('[data-family-user-switcher]').forEach(renderAuto);
     }
 

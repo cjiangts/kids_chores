@@ -573,7 +573,9 @@
         }
     }
 
-    function boot() {
+    async function boot() {
+        await window.AppRuntime?.ready;
+        if (window.AppRuntime?.blocked) return;
         if (isParentOnlyPage()) {
             persistCurrentUserMode('parent');
         }

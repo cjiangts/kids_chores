@@ -1,20 +1,4 @@
 (function () {
-    // Non-API pages and assets are kept in Cache Storage. The Settings page
-    // exposes the explicit reset control for obtaining a newer app version.
-    function enableOfflineAppCache() {
-        if (!('serviceWorker' in navigator)) return;
-        const registrationKey = 'kidsChoresOfflineCacheRegistered';
-        if (window.localStorage.getItem(registrationKey) === '1') return;
-
-        navigator.serviceWorker.register('/service-worker.js', { scope: '/' })
-            .then(function () {
-                window.localStorage.setItem(registrationKey, '1');
-            })
-            .catch(function () { /* Browser network cache remains the fallback. */ });
-    }
-
-    enableOfflineAppCache();
-
     var HOME_PATH = '/family-home.html';
     var DEFAULT_TIMEOUT_MS = 30 * 60 * 1000;
     var timeoutMs = Number(window.APP_IDLE_HOME_TIMEOUT_MS) || DEFAULT_TIMEOUT_MS;

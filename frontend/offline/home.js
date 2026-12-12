@@ -1,5 +1,7 @@
 // Package preparation view. All displayed chore data comes from IndexedDB.
 (async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     const query = new URLSearchParams(location.search);
     const errorEl = document.getElementById('offlineHomeError');
     const downloadBtn = document.getElementById('startOfflineDownload');
@@ -61,11 +63,6 @@
         let records = await window.OfflineSetupStore.readValue(`practice:${setup.id}`) || {};
         const megabytes = (bytes) => `${(bytes / 1000000).toFixed(1)} MB`;
         const jsonBytes = (value) => new Blob([JSON.stringify(value)]).size;
-        // Refresh the worker policy as well as page scripts; old packages may
-        // have been installed before management scripts received live updates.
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.getRegistration().then((registration) => registration?.update()).catch(() => {});
-        }
         async function measureStorage() {
             const db = await window.OfflineSetupStore.inspectStorage();
             let cachedBytes = 0, fileCount = 0;
@@ -247,6 +244,7 @@
                         await window.OfflineSetupStore.deletePackageData(setup.id);
                         await caches.delete(`offline-package-${setup.id}`);
                     }
+                    await window.AppRuntime.finishOnline();
                     location.replace('/family-home.html');
                 } catch (error) { showError(error.message); }
                 finally { packageBusy = false; uploadBtn.disabled = deleteBtn.disabled = false; renderTasks(); }

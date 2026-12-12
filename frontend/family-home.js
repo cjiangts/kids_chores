@@ -17,7 +17,8 @@ document.addEventListener('DOMContentLoaded', bootFamilyHome);
 logoutBtn?.addEventListener('click', logoutFamily);
 clearOfflineCacheBtn?.addEventListener('click', clearOfflineCacheAndRefresh);
 async function bootFamilyHome() {
-    if (await window.OfflineGate.ready) return;
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     const controller = new AbortController();
     familyHomeBootController?.abort();
     familyHomeBootController = controller;
@@ -25,7 +26,7 @@ async function bootFamilyHome() {
         const status = await fetchJson(`${API_BASE}/family-auth/status`, { signal: controller.signal });
         if (familyHomeLoggingOut) return;
         if (!status.authenticated) return redirectToFamilyLogin();
-        const boundKid = await window.OfflineEntry.getBoundKid();
+        const boundKid = (window.AppRuntime.isOffline ? await window.OfflineEntry.getBoundKid() : null);
         const kids = boundKid ? [boundKid] : await fetchJson(`${API_BASE}/kids?view=family_home`, { signal: controller.signal });
         if (familyHomeLoggingOut) return;
         currentKids = Array.isArray(kids) ? kids : [];
@@ -57,6 +58,7 @@ function renderBubbles() {
             if (!kid) throw new Error('Child not found. Please refresh.');
             let setup = null;
             if (kid.offlineMode) {
+                if (!window.OfflineSetupStore) throw new Error(`${kid.name} is using offline mode. Use the device with the downloaded package.`);
                 setup = await window.OfflineSetupStore.getSetup(kid.offlineMode.id, id);
                 if (!setup || String(setup.kidId) !== id) {
                     throw new Error(`${kid.name} is using offline mode on another device. Please use that device.`);
@@ -90,7 +92,7 @@ async function refreshFamilyHomeSnapshot() {
     if (familyHomeRefreshing) return;
     familyHomeRefreshing = true;
     try {
-        const boundKid = await window.OfflineEntry.getBoundKid();
+        const boundKid = (window.AppRuntime.isOffline ? await window.OfflineEntry.getBoundKid() : null);
         currentKids = boundKid ? [boundKid] : await fetchJson(`${API_BASE}/kids?view=family_home`);
         if (!boundKid) window.FamilyKidsCache.write(currentKids);
     } finally { familyHomeRefreshing = false; }
@@ -105,34 +107,15 @@ async function logoutFamily() {
 
 async function clearOfflineCacheAndRefresh() {
     if (!clearOfflineCacheBtn || clearOfflineCacheBtn.disabled) return;
-    const binding = await window.OfflineSetupStore.getBoundSetup();
-    if (binding) {
-        location.replace(window.OfflineGate.homeUrl(binding));
-        return;
-    }
     clearOfflineCacheBtn.disabled = true;
-    clearOfflineCacheBtn.classList.add('is-clearing');
-    try {
-        if ('caches' in window) {
-            const names = await caches.keys();
-            await Promise.all(names.map((name) => caches.delete(name)));
-        }
-        if ('serviceWorker' in navigator) {
-            const registrations = await navigator.serviceWorker.getRegistrations();
-            await Promise.all(registrations.map((registration) => registration.unregister()));
-        }
-        window.localStorage.removeItem('kidsChoresOfflineCacheRegistered');
-        window.location.replace(window.location.pathname);
-    } catch (error) {
-        showError('Could not refresh the app cache. Please try again.');
-        clearOfflineCacheBtn.disabled = false;
-        clearOfflineCacheBtn.classList.remove('is-clearing');
-    }
+    try { await window.AppRuntime.refresh(); }
+    catch (error) { showError(error.message || 'Could not refresh the app.'); }
+    finally { clearOfflineCacheBtn.disabled = false; }
 }
 
 async function enterParentMode(targetHref) {
     showError('');
-    const offlineSetup = await window.OfflineSetupStore.getBoundSetup();
+    const offlineSetup = window.AppRuntime.isOffline ? await window.OfflineSetupStore.getBoundSetup() : null;
     if (offlineSetup?.status === 'active') {
         try {
             window.OfflineParentAuth.leave(offlineSetup);

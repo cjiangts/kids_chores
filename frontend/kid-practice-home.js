@@ -146,6 +146,8 @@ function cacheKidForPracticeNavigation() {
 // === 3. Bootstrap (DOMContentLoaded → loadKidInfo → render)
 // =====================================================================
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     if (!kidId) {
         window.location.replace('/index.html');
         return;
@@ -154,7 +156,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     persistLastViewedKidId(kidId);
 
     try {
-        if (await window.OfflineRouting.openPracticeHome(kidId, urlParams.get('offlineSetup'))) return;
+        if (window.OfflineRouting && await window.OfflineRouting.openPracticeHome(kidId, urlParams.get('offlineSetup'))) return;
     } catch (error) {
         showError(error.message || 'Could not read this device’s offline package.');
         return;

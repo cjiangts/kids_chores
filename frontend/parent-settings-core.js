@@ -107,6 +107,8 @@ function getClosestEventTarget(event, selector) {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     await loadFamilyRole();
     initializeTimezoneOptions();
     await loadTimezoneSettings();
@@ -1263,8 +1265,3 @@ function showTimezoneSuccess(message) {
     }
 }
 
-window.OfflineEntry.init({
-    onReady(kid, setup) {
-        location.href = `/offline/home.html?${new URLSearchParams({ id: kid.id, packageId: setup.id })}`;
-    },
-});

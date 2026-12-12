@@ -1,14 +1,15 @@
 // Install the local data source before the unchanged practice pages start loading.
 window.OfflinePracticeClient = { active: false };
 window.OfflinePracticeClient.ready = (async () => {
-    let setup = await window.OfflineSetupStore.getBoundSetup();
+    const setup = await window.OfflineSetupStore.getBoundSetup();
     if (setup?.status !== 'active') return false;
     window.OfflinePracticeClient.active = true;
     window.KidAppNavigation?.render();
-    if (!navigator.serviceWorker?.controller) await window.OfflineDownload.installWorker();
+    if (!navigator.serviceWorker?.controller) {
+        throw new Error('Offline support is not controlling this page. Close and reopen the app, then retry.');
+    }
     if (!setup.manifest.practiceConfig) {
-        // Upgrade previously downloaded plans without changing any selected questions.
-        setup = await window.OfflineDownload.start(setup);
+        throw new Error('This offline package is missing practice configuration. Return to the offline package page to download it explicitly.');
     }
     try { sessionStorage.removeItem('kid_practice_nav_cache_v1'); } catch (_) { /* Optional navigation cache. */ }
     if (window.PracticeSessionFlow) window.PracticeSessionFlow.progressDiscarder = async (state) => {

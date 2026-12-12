@@ -1040,6 +1040,8 @@ pointHistory.addEventListener('point-history-edit-note', async (event) => {
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     hydrateIcons(document);
     renderModeTabs();
     try {

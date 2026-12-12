@@ -81,6 +81,8 @@ function isParentReviewSession() {
 // === 1. DOM refs + bootstrap
 // =====================================================================
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     await window.OfflineParentClient?.ready;
     if (window.OfflineParentClient?.blocked) return;
     if (!kidId || !sessionId) {

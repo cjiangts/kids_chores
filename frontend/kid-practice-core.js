@@ -1323,6 +1323,8 @@ function bindEventHandlers() {
 }
 
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     if (!kidId) {
         window.location.href = '/';
         return;
@@ -1337,7 +1339,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     bindEventHandlers();
 
     try {
-        await window.OfflinePracticeClient.ready;
+        await window.OfflinePracticeClient?.ready;
         await loadKidInfo({ preferNavigationCache: true });
         configureTypeUi();
         await loadReadyState();

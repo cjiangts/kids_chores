@@ -709,6 +709,33 @@ def create_app():
 
     frontend_dir = os.path.join(PROJECT_ROOT, 'frontend')
 
+    @app.after_request
+    def stamp_frontend_release(response):
+        if not request.path.startswith('/api/') and (
+            request.path.endswith(('.js', '.css', '.html')) or request.path == '/'
+        ):
+            from src.services.frontend_release import release
+            response.headers['X-App-Release'] = release()['version']
+        return response
+
+    @app.route('/app-runtime.js')
+    def app_runtime():
+        from src.services.frontend_release import release
+        response = app.response_class(release()['runtime'], mimetype='application/javascript')
+        response.headers['Cache-Control'] = 'no-store'
+        return response
+
+    @app.route('/app-workers/<version>/<mode>.js')
+    def app_worker(version, mode):
+        from src.services.frontend_release import release
+        current = release()
+        if version != current['version'] or mode not in ('online', 'offline'):
+            return {'error': 'Refresh the app from Home before preparing offline mode.'}, 409
+        response = app.response_class(current[mode], mimetype='application/javascript')
+        response.headers['Cache-Control'] = 'public, max-age=31536000, immutable'
+        response.headers['Service-Worker-Allowed'] = '/'
+        return response
+
     @app.route('/chinese-strokes-data.js')
     def chinese_strokes_data():
         from src.services.chinese_strokes import get_chinese_stroke_dictionary
@@ -738,7 +765,6 @@ def create_app():
             if path.lower().endswith('.html'):
                 return frontend_html_response(path)
             response = send_from_directory(frontend_dir, path)
-            # The worker must update independently of cached application assets.
             response.headers['Cache-Control'] = 'no-store'
             return response
         return frontend_html_response('index.html')

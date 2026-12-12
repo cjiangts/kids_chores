@@ -83,6 +83,8 @@ let offAppInactiveExpanded = false;
 // === 1. DOM refs + auth + DOMContentLoaded
 // =====================================================================
 document.addEventListener('DOMContentLoaded', async () => {
+    await window.AppRuntime.ready;
+    if (window.AppRuntime.blocked) return;
     await window.OfflineParentClient?.ready;
     if (window.OfflineParentClient?.blocked) return;
     if (!window.OfflineParentClient?.active) window.AdminHomeDay?.showLoading();
