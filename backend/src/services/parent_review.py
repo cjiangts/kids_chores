@@ -8,6 +8,11 @@ from src.services.task_dates import SESSION_TASK_TIME_SQL
 PARENT_REVIEW_LOCK = RLock()
 
 
+def review_result_score(is_correct):
+    """Reviewed Type-II answers are settled; wrong marks retain first-pass history."""
+    return 1 if is_correct else SESSION_RESULT_RETRY_FIXED_FIRST
+
+
 def review_required(conn, category_key):
     row = conn.execute('SELECT parent_review_required FROM deck_category_opt_in WHERE category_key = ?', [category_key]).fetchone()
     return bool(row and row[0])
@@ -50,7 +55,7 @@ def save_session_review(conn, session_id, grades):
         result_id = int(grade.get('result_id') or 0)
         if result_id in mapped:
             raise ValueError('Duplicate question grade')
-        mapped[result_id] = SESSION_RESULT_RETRY_FIXED_FIRST if grade['correct'] == -1 else 1
+        mapped[result_id] = review_result_score(grade['correct'] == 1)
     if set(mapped) != {row[0] for row in rows}:
         raise ValueError('Grades must match exactly the submitted questions')
     conn.execute('BEGIN TRANSACTION')

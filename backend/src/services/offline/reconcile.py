@@ -10,6 +10,7 @@ from src.services.points import (insert_point_event, session_finalization_note, 
 from src.services.writing_audio import ensure_type3_audio_dir
 from src.services import sheet_tasks
 from src.services.kid_today_sessions import normalize_logged_response_time_ms
+from src.services.parent_review import review_result_score
 from .repository import load
 
 
@@ -22,10 +23,20 @@ def _stamp(task, record, zone, index):
     return datetime.combine(datetime.fromisoformat(task['date']).date(), time(12), zone).astimezone(timezone.utc).replace(tzinfo=None, microsecond=index)
 
 
-def _grade(answer):
+def _parent_review(task):
+    return task['delivery'] == 'online' and task['behavior'] == 'type_ii' and task['review']
+
+
+def _requires_corrections(task):
+    return task['behavior'] != 'type_iii' and not _parent_review(task)
+
+
+def _grade(answer, task):
     grade = answer.get('grade')
     if type(grade) is not bool:
         raise ValueError('Every submitted answer must be reviewed')
+    if _parent_review(task):
+        return review_result_score(grade)
     if grade and answer.get('firstCorrect') is False:
         return -2
     return 1 if grade else -1
@@ -126,12 +137,14 @@ def upload(conn, shared, kid, package_id, device_id, manifest, records, files):
                 for answer in answers:
                     if str(answer.get('cardId')) not in cards:
                         raise ValueError('Answer references an unassigned card')
-                    _grade(answer)
-                if record['status'] == 'done' and task['behavior'] != 'type_iii' and any(not a['grade'] for a in answers):
+                    _grade(answer, task)
+                if record['status'] == 'closed' and _parent_review(task):
+                    raise ValueError('Parent-review tasks must be completed through parent review')
+                if record['status'] == 'done' and _requires_corrections(task) and any(not a['grade'] for a in answers):
                     raise ValueError('Corrections must be completed before uploading, or a parent must end the chore')
                 planned = task['target']
                 mode = record.get('practiceMode') or task['mode']
-                if task['review'] and task['behavior'] == 'type_ii':
+                if _parent_review(task):
                     mode = 'parent_review'
                 if not record.get('drill'):
                     mode = mode.replace('+drill', '')
@@ -153,7 +166,7 @@ def upload(conn, shared, kid, package_id, device_id, manifest, records, files):
                 for answer in answers:
                     card = cards[str(answer['cardId'])]
                     card_id = card.get('representative_card_id') or card['id']
-                    correct = _grade(answer)
+                    correct = _grade(answer, task)
                     if answer['grade']:
                         earned_count += 1
                     result_id = conn.execute('INSERT INTO session_results(session_id,card_id,correct,response_time_ms,timestamp) VALUES (?,?,?,?,?) RETURNING id', [session_id, card_id, correct, _duration(answer, task['behavior']), stamp]).fetchone()[0]

@@ -78,7 +78,7 @@ globalThis.OfflineParentApi = (() => {
         const answers = (record.answers || []).filter(Boolean);
         if (answers.some((answer) => answer.grade == null)) record.status = 'pending_review';
         else if (answers.length < task.target) record.status = 'in_progress';
-        else if (task.behavior !== 'type_iii' && answers.some((answer) => !answer.grade)) record.status = 'corrections';
+        else if (data().requiresCorrections(task) && answers.some((answer) => !answer.grade)) record.status = 'corrections';
         else { record.status = 'done'; record.completedAt = new Date().toISOString(); }
     }
     async function handle(request, setup) {
@@ -128,6 +128,7 @@ globalThis.OfflineParentApi = (() => {
                         if (answer.grade != null) answer.firstCorrect ??= answer.grade;
                         reviewStatus(task, record);
                     } else if (session[2] === 'finish-here' && request.method === 'POST') {
+                        if (data().isParentReview(task)) throw new Error('Use parent review to grade this session.');
                         if (!record.answers.some(Boolean) || record.answers.some((answer) => answer.grade == null)) throw new Error('Review the answered questions before ending this chore.');
                         record.status = 'closed';
                         record.completedAt = new Date().toISOString();

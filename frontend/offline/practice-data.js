@@ -27,12 +27,15 @@ globalThis.OfflinePracticeData = (() => {
             return all;
         }).then((all) => all[task.id]);
     }
+    const isParentReview = (task) => task?.delivery === 'online' && task.behavior === 'type_ii' && task.review;
+    const requiresCorrections = (task) => task.behavior !== 'type_iii' && !isParentReview(task);
     function indices(task, record = {}) {
         const answers = record.answers || [];
         if (record.drill && answers.length < task.target) return [];
         const count = record.drill ? task.target : Math.min(task.target, task.cards.length);
         const missing = Array.from({ length: count }, (_, index) => index).filter((index) => !answers[index]);
         if (missing.length) return missing;
+        if (!requiresCorrections(task)) return [];
         return answers.map((answer, index) => answer?.grade === false ? index : -1).filter((index) => index >= 0);
     }
     function isReview(task) {
@@ -43,7 +46,7 @@ globalThis.OfflinePracticeData = (() => {
         const count = record.drill ? task.target : Math.min(task.target, task.cards.length);
         record.status = answers.length < count ? 'in_progress'
             : answers.some((answer) => answer.grade == null) ? 'pending_review'
-            : answers.some((answer) => !answer.grade) ? 'corrections' : 'done';
+            : requiresCorrections(task) && answers.some((answer) => !answer.grade) ? 'corrections' : 'done';
         if (record.status === 'done') record.completedAt = new Date().toISOString();
     }
     function cardAt(task, record, index) {
@@ -56,7 +59,7 @@ globalThis.OfflinePracticeData = (() => {
             const fresh = !record.answers.length;
             if (fresh) {
                 record.drill = Boolean(task.drill && String(requestedMode).endsWith('+drill'));
-                record.practiceMode = task.behavior === 'type_ii' && task.review ? 'parent_review' : requestedMode || task.mode;
+                record.practiceMode = isParentReview(task) ? 'parent_review' : requestedMode || task.mode;
             }
             record.batchIndices = indices(task, record);
             record.batchOffset = record.answers.length;
@@ -133,7 +136,8 @@ globalThis.OfflinePracticeData = (() => {
             targets[key] = task?.target || (alreadyDone ? target : 0);
             const answers = (record?.answers || []).filter(Boolean);
             tried[key] = alreadyDone ? target : task?.delivery === 'sheet' && record?.status === 'pending_review' ? task.target : answers.length;
-            right[key] = alreadyDone ? target : answers.filter((answer) => answer.grade === true).length;
+            right[key] = alreadyDone ? target : answers.filter((answer) => isParentReview(task)
+                ? answer.grade != null : answer.grade === true).length;
             completed[key] = alreadyDone || record?.status === 'done' ? target : 0;
             dailyTarget[key] = task?.target || target;
             percent[key] = target ? 100 * right[key] / target : 0;
@@ -148,5 +152,6 @@ globalThis.OfflinePracticeData = (() => {
             dailyTargetByDeckCategory: dailyTarget, dailyPercentByDeckCategory: percent, dailyStarTiersByDeckCategory: {},
             todaySessionStatusByDeckCategory: status, dailyStartedByDeckCategory: tried };
     }
-    return { today, records, taskFor, pendingTask, change, indices, start, batchCards, save, complete, kidPayload, recordKey };
+    return { today, records, taskFor, pendingTask, change, isParentReview, requiresCorrections,
+        indices, start, batchCards, save, complete, kidPayload, recordKey };
 })();

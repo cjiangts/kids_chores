@@ -125,7 +125,7 @@ function getFinishHereState(session, answers) {
         todoCount,
         unresolvedCount,
         canFinish: session?.delivery_mode !== 'sheet'
-            && (session?.practice_mode !== 'parent_review' || window.OfflineParentClient?.active)
+            && session?.practice_mode !== 'parent_review'
             && !session?.parent_finalized
             && answerCount > 0
             // Type-III is complete once its recordings are submitted; parent grades
