@@ -167,6 +167,8 @@ globalThis.OfflinePracticeApi = (() => {
             if (request.method === 'GET' && (path.endsWith('/decks') || path === '/type2/cards')) {
                 const ready = readiness(task, record);
                 return json({ ...ready, has_chinese_specific_logic: task.chinese, chinese_back_content: meta.chinese_back_content,
+                    is_multichoice_only: task.behavior === 'type_iv' && task.cards.length > 0
+                        && task.cards.every((card) => card.is_multichoice_only),
                     cards: task.cards.map((card) => responseCard(card, task, record.practiceMode || task.mode)),
                     decks: [{ deck_id: 1, label: task.name, total_cards: task.cards.length, session_count: ready.total_session_count,
                         opted_in: true, included_in_queue: true }], drill_speed_target_ms: task.speedTargetMs });

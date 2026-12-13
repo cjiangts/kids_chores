@@ -20,6 +20,9 @@ async function loadType4ReadyState() {
     const data = await response.json();
     resetReadyRetryState();
     applyReadyRetryState(data);
+    state.type4MultichoiceOnly = Boolean(data.is_multichoice_only);
+    if (state.type4MultichoiceOnly) state.judgeMode = 'multi';
+    judgeModeRow.classList.toggle('hidden', !usesPracticeModePicker());
     state.configuredSessionCount = Number.parseInt(data.total_session_count, 10) || 0;
     const deckList = Array.isArray(data.decks) ? data.decks : [];
     const hasOptedInDeck = deckList.some((deck) => Boolean(deck && deck.opted_in));

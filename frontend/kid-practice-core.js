@@ -139,6 +139,7 @@ const state = {
     categoryKey: requestedCategoryKey,
     categoryDisplayName: '',
     behaviorType: '',
+    type4MultichoiceOnly: false,
     hasChineseSpecificLogic: false,
     chineseBackContent: '',
     configuredSessionCount: 0,
@@ -418,7 +419,7 @@ function hideAllSessionRows() {
     }
 }
 function usesPracticeModePicker() {
-    return isType(BEHAVIOR_TYPE_I) || isType(BEHAVIOR_TYPE_IV);
+    return isType(BEHAVIOR_TYPE_I) || (isType(BEHAVIOR_TYPE_IV) && !state.type4MultichoiceOnly);
 }
 
 function isParentAssistPracticeMode() {

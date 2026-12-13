@@ -812,6 +812,9 @@ def get_decks_for_scope(kid_id, category):
             return jsonify({
                 'category_key': scope_context['category_key'],
                 'decks': readiness_decks,
+                'is_multichoice_only': bool(practice_sources) and all(
+                    source.get('is_multichoice_only') for source in practice_sources
+                ),
                 'total_session_count': total_session_count,
                 'configured_session_count': total_session_count,
                 'total_active_cards': sum(int(deck.get('total_cards') or 0) for deck in readiness_decks if bool(deck.get('included_in_queue'))),
