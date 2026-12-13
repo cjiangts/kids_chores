@@ -28,6 +28,8 @@ let selectedAllInAppSubjectKey = '';
 let selectedAllOffAppRuleKind = '';
 let currentRule = null;
 let isRuleEditing = false;
+let cardsPerPointByKid = new Map();
+const rateDrafts = new Map();
 let displayedMonthKey = requestedMonthKey;
 let selectedCalendarDayKey = '';
 let activityLogQuery = '';
@@ -111,11 +113,6 @@ function colorForKid(kid) {
 function formatPoints(value) {
     const number = Number.parseInt(value, 10) || 0;
     return `${number.toLocaleString()} pts`;
-}
-
-function formatCardsPerPoint(value) {
-    const number = Number.parseInt(value, 10) || 0;
-    return `${number.toLocaleString()} cards per point`;
 }
 
 function formatSignedPoints(value) {
@@ -557,6 +554,29 @@ function avatarHtml(kid) {
     return `<span class="point-activity-avatar point-activity-avatar-fallback">${escapeHtml(name.charAt(0).toUpperCase())}</span>`;
 }
 
+function childRatePill(kid) {
+    if (!isInAppChore() || isAllInAppMode()) return '';
+    const kidId = String(kid.id);
+    const rate = cardsPerPointByKid.get(kidId);
+    const label = `${rate} cards / pt`;
+    const draft = rateDrafts.get(kidId);
+    if (draft && !isKidUserMode()) {
+        return `<div class="point-activity-rate-editor" data-kid-rate-control data-kid-rate-id="${escapeHtml(kidId)}">
+            <label class="point-activity-rate-pill">
+                <input data-kid-rate-input="${escapeHtml(kidId)}" type="number" min="1" max="2147483647" step="1" required ${draft.saving ? 'disabled' : ''} value="${escapeHtml(draft.value)}" aria-label="Cards per point for ${escapeHtml(kid.name)}"> cards / pt
+            </label>
+            <span class="point-activity-rate-actions paradigm-edit-actions">
+                <button type="button" class="paradigm-edit-action paradigm-edit-action--cancel" data-kid-rate-action="cancel" ${draft.saving ? 'disabled' : ''}>Cancel</button>
+                <button type="button" class="paradigm-edit-action paradigm-edit-action--confirm" data-kid-rate-action="save" ${draft.saving ? 'disabled' : ''}>${draft.saving ? 'Saving…' : 'Confirm'}</button>
+            </span>
+            <span class="point-activity-rate-error" ${draft.error ? '' : 'hidden'}>${escapeHtml(draft.error)}</span>
+        </div>`;
+    }
+    return `<button type="button" class="point-activity-rate-pill" data-kid-rate-control data-kid-rate-edit="${escapeHtml(kidId)}" ${isKidUserMode() ? 'disabled' : ''} aria-label="Edit cards per point for ${escapeHtml(kid.name)}">
+        ${escapeHtml(label)} ${isKidUserMode() ? '' : '<span class="icon" data-icon="pencil" data-icon-size="13" aria-hidden="true"></span>'}
+    </button>`;
+}
+
 function kidFilterControlsHtml(allEvents) {
     const kidsHtml = `
         <div class="point-activity-kids">
@@ -565,16 +585,17 @@ function kidFilterControlsHtml(allEvents) {
                     const sessionTotals = sessionTotalsForKid(kid.id);
                     const sessionCardTotal = sessionCardTotalForKid(kid.id);
                     return `
-                        <button type="button" class="point-activity-kid-card${selectedKidId === String(kid.id) ? ' active' : ''}" data-point-filter-kid="${escapeHtml(kid.id)}" style="--kid-color: ${escapeHtml(colorForKid(kid))}">
+                        <div role="button" tabindex="0" class="point-activity-kid-card${selectedKidId === String(kid.id) ? ' active' : ''}" data-point-filter-kid="${escapeHtml(kid.id)}" style="--kid-color: ${escapeHtml(colorForKid(kid))}">
+                            ${childRatePill(kid)}
                             ${avatarHtml(kid)}
-                            <span>
+                            <span class="point-activity-kid-details">
                                 <span class="point-activity-kid-name">${escapeHtml(kid.name || 'Kid')}</span>
                                 <span class="point-activity-kid-points">${escapeHtml(isSessionsMetricView() ? formatActiveMinutes(sessionTotals.activeMinutes) : formatPoints(pointTotal(kidEvents)))}</span>
                                 ${isSessionsMetricView()
                                     ? `<span class="point-activity-kid-count point-activity-kid-count--sessions"><span>${escapeHtml(formatSessionCount(sessionTotals.count))}</span><span>${escapeHtml(`${sessionCardTotal.toLocaleString()} ${sessionCardTotal === 1 ? 'card' : 'cards'}`)}</span></span>`
                                     : `<span class="point-activity-kid-count">${escapeHtml(`${kidEvents.length} ${kidEvents.length === 1 ? 'time' : 'times'}`)}</span>`}
                             </span>
-                        </button>
+                        </div>
                     `;
             }).join('')}
         </div>
@@ -591,7 +612,7 @@ function renderHero() {
     const title = String(rule.name || 'Point activity').trim();
     const hasEditableRule = Number.parseInt(rule.ruleId, 10) > 0;
     const isAggregateMode = isAllInAppMode() || isAllOffAppMode();
-    const canEditRule = !isKidUserMode() && !isAggregateMode && hasEditableRule;
+    const canEditRule = !isKidUserMode() && !isAggregateMode && hasEditableRule && String(rule.ruleKind || '') !== 'in_app_chore';
     const isEditingRule = isRuleEditing && canEditRule;
     const isInAppRule = String(rule.ruleKind || '') === 'in_app_chore';
     const ruleActivityCount = Number.parseInt(ruleActivityCounts[String(rule.ruleId || requestedRuleId)] ?? 0, 10) || 0;
@@ -622,11 +643,13 @@ function renderHero() {
         : `<div class="point-activity-icon${isEditingRule && !isInAppRule ? ' point-activity-icon--editing' : ''}"${isEditingRule && !isInAppRule ? '' : ' aria-hidden="true"'}>${heroIconHtml}</div>`;
     const ruleMetaHtml = isAggregateMode
         ? ''
+        : isInAppRule
+        ? '<span class="point-activity-rule-meta">Cards per point are set per child.</span>'
         : isEditingRule
         ? `
             <span class="point-activity-rule-meta point-activity-rule-meta--editing">
-                <input class="point-activity-points-edit" data-rule-edit-points type="number" min="1" step="1" value="${rule.maxPoint == null ? '' : escapeHtml(rule.maxPoint)}" aria-label="${isInAppRule ? 'Cards per point' : 'Default points'}">
-                <span>${isInAppRule ? 'cards / pt' : 'pts'}</span>
+                <input class="point-activity-points-edit" data-rule-edit-points type="number" min="1" step="1" value="${rule.maxPoint == null ? '' : escapeHtml(rule.maxPoint)}" aria-label="Default points">
+                <span>pts</span>
                 ${isInAppRule ? '' : `
                     <label class="point-activity-rule-status-editor">
                         <input data-rule-edit-active type="checkbox" ${rule.isActive ? 'checked' : ''}>
@@ -637,7 +660,7 @@ function renderHero() {
         `
         : `
             <span class="point-activity-rule-meta">
-                <span>${escapeHtml(isInAppRule ? formatCardsPerPoint(rule.maxPoint) : formatPoints(rule.maxPoint))}</span>
+                <span>${rule.ruleKind === 'off_app_chore' ? 'Default ' : ''}${escapeHtml(formatPoints(rule.maxPoint))}</span>
                 ${isInAppRule ? '' : `<span class="point-activity-rule-status">${rule.isActive ? 'Active' : 'Inactive'}</span>`}
             </span>
         `;
@@ -1555,6 +1578,9 @@ async function loadInitialData() {
         reportEntriesPromise,
         progressDataPromise,
     ]);
+    cardsPerPointByKid = new Map(isInAppChore() && !isAllInAppMode()
+        ? reportEntries.map(([kidId, report]) => [kidId, report.cardsPerPointByCategory[currentRule.triggerKey]])
+        : []);
     pointDataByKid = new Map(pointEntries);
     if (reportEntries) {
         reportDataByKid = new Map(reportEntries);
@@ -1578,7 +1604,63 @@ async function loadInitialData() {
     });
 }
 
+pointActivityHero?.addEventListener('input', (event) => {
+    if (event.target.matches('[data-kid-rate-input]')) {
+        const draft = rateDrafts.get(event.target.dataset.kidRateInput);
+        if (draft && !draft.saving) draft.value = event.target.value;
+    }
+});
+pointActivityHero?.addEventListener('keydown', (event) => {
+    if (event.target.matches('[data-point-filter-kid]') && ['Enter', ' '].includes(event.key)) {
+        event.preventDefault();
+        event.target.click();
+    }
+});
 pointActivityHero?.addEventListener('click', async (event) => {
+    const rateControl = event.target.closest('[data-kid-rate-control]');
+    if (rateControl) {
+        if (isKidUserMode()) return;
+        const kidId = rateControl.dataset.kidRateEdit || rateControl.dataset.kidRateId;
+        const actionButton = event.target.closest('[data-kid-rate-action]');
+        if (rateDrafts.get(kidId)?.saving) return;
+        if (rateControl.dataset.kidRateEdit) {
+            rateDrafts.set(kidId, { value: String(cardsPerPointByKid.get(kidId)), saving: false, error: '' });
+            renderHero();
+            [...pointActivityHero.querySelectorAll('[data-kid-rate-input]')].find((input) => input.dataset.kidRateInput === kidId)?.focus();
+        } else if (actionButton?.dataset.kidRateAction === 'cancel') {
+            rateDrafts.delete(kidId);
+            renderHero();
+        } else if (actionButton?.dataset.kidRateAction === 'save') {
+            const input = rateControl.querySelector('[data-kid-rate-input]');
+            const draft = rateDrafts.get(kidId);
+            const rate = Number(input.value);
+            if (!input.checkValidity() || !Number.isInteger(rate) || rate < 1) {
+                draft.error = 'Enter a positive whole number.';
+                renderHero();
+                [...pointActivityHero.querySelectorAll('[data-kid-rate-input]')].find((field) => field.dataset.kidRateInput === kidId)?.focus();
+                return;
+            }
+            draft.saving = true;
+            draft.error = '';
+            renderHero();
+            try {
+                const response = await fetch(`${API_BASE}/kids/${encodeURIComponent(kidId)}/cards-per-point`, {
+                    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ categoryKey: currentRule.triggerKey, cardsPerPoint: rate }),
+                });
+                const result = await response.json();
+                if (!response.ok) throw new Error(result.error || 'Failed to save cards per point.');
+                cardsPerPointByKid.set(kidId, result.cardsPerPointByCategory[currentRule.triggerKey]);
+                rateDrafts.delete(kidId);
+            } catch (error) {
+                draft.error = error.message;
+            } finally {
+                draft.saving = false;
+                renderHero();
+            }
+        }
+        return;
+    }
     const ruleEditAction = event.target.closest('[data-rule-edit-action]');
     if (ruleEditAction && pointActivityHero.contains(ruleEditAction)) {
         if (isKidUserMode()) return;

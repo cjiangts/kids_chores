@@ -5,6 +5,7 @@ from datetime import datetime, timezone, time, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from src.db import metadata
+from src.services.kid_category_config import get_cards_per_point
 from src.services.points import (insert_point_event, session_finalization_note, list_family_rules,
                                  get_family_rule, pull_in_app_chore_events_for_today)
 from src.services.writing_audio import ensure_type3_audio_dir
@@ -188,7 +189,7 @@ def upload(conn, shared, kid, package_id, device_id, manifest, records, files):
                         conn.execute('INSERT INTO lesson_reading_audio(result_id,file_name,mime_type) VALUES (?,?,?)', [result_id, filename, mime])
             rule = points_rules.get(task['categoryKey']) or {}
             rule_id = rule.get('ruleId')
-            rate = rule.get('maxPoint')
+            rate = get_cards_per_point(conn, task['categoryKey']) if rule_id else None
             if record['status'] == 'closed' and rule_id and rate:
                 points = earned_count // max(1, int(rate))
                 note = session_finalization_note(len(answers), task['target'])

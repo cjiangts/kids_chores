@@ -1488,3 +1488,83 @@ button.point-activity-day.active:focus-visible {
         height: 22px;
     }
 }
+
+
+.point-activity-kid-card:has([data-kid-rate-control]) { row-gap: 0.08rem; }
+.point-activity-kid-card:has([data-kid-rate-control]) .point-activity-kid-details { display: contents; }
+.point-activity-kid-card:has([data-kid-rate-control]) .point-activity-avatar { grid-column: 1; grid-row: 1 / 4; }
+.point-activity-kid-card:has([data-kid-rate-control]) .point-activity-kid-name { grid-column: 2; grid-row: 1; }
+.point-activity-kid-card:has([data-kid-rate-control]) .point-activity-kid-points { grid-column: 2; grid-row: 2; }
+.point-activity-kid-card:has([data-kid-rate-control]) .point-activity-kid-count { grid-column: 2; grid-row: 3; }
+.point-activity-rate-pill {
+    grid-column: 2;
+    grid-row: 4;
+    margin-top: 0.4rem;
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+    padding: 0.2rem 0.5rem;
+    border: 1px solid color-mix(in srgb, var(--kid-color, #6b5cf6) 45%, white);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.6);
+    color: #10175a;
+    font: inherit;
+    font-size: 0.74rem;
+    line-height: 1.2;
+    white-space: nowrap;
+    cursor: pointer;
+}
+.point-activity-rate-pill:disabled { opacity: 1; cursor: default; }
+.point-activity-rate-pill:focus-visible, .point-activity-kid-card:focus-visible {
+    outline: 2px solid #6b5cf6;
+    outline-offset: 2px;
+}
+.point-activity-rate-editor {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.4rem;
+    min-width: 0;
+    margin-top: 0.4rem;
+    cursor: default;
+}
+.point-activity-rate-editor .point-activity-rate-pill {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    cursor: text;
+}
+.point-activity-rate-editor input[type="number"] {
+    appearance: textfield;
+    -moz-appearance: textfield;
+    width: 4em;
+    min-width: 0;
+    padding: 0.35rem 0.5rem;
+    border: 1px solid #b6aceb;
+    border-radius: 5px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+}
+.point-activity-rate-editor input[type="number"]::-webkit-inner-spin-button,
+.point-activity-rate-editor input[type="number"]::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+}
+.point-activity-rate-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.35rem;
+    flex-wrap: wrap;
+}
+.point-activity-rate-error {
+    color: #c33746;
+    font-size: 0.72rem;
+    overflow-wrap: anywhere;
+}

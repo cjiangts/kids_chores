@@ -2,6 +2,9 @@
 from flask import Blueprint, jsonify, request
 
 from src.db import metadata
+from src.services.kid_category_config import get_cards_per_point_by_category
+from src.services.shared_deck_category import get_shared_deck_category_meta_by_key
+from src.services.family_auth import can_family_access_deck_category
 from src.db.shared_deck_db import get_shared_decks_connection
 from src.services.family_auth import current_family_id, get_kid_connection_for, get_kid_for_family
 from src.services.points import (
@@ -520,3 +523,27 @@ def post_kid_off_app_chore_review(kid_id, pending_id):
         finally:
             kid_conn.close()
     return jsonify({'event': event}), 201
+
+
+@points_bp.route('/kids/<kid_id>/cards-per-point', methods=['PUT'])
+def kid_cards_per_point(kid_id):
+    kid, family_id, error = _kid_or_response(kid_id)
+    if error:
+        return error
+    payload = request.get_json(silent=True) or {}
+    key = str(payload.get('categoryKey') or '').strip().lower()
+    category = get_shared_deck_category_meta_by_key().get(key)
+    if not category or not can_family_access_deck_category(category, family_id=family_id):
+        return jsonify({'error': 'Subject not found'}), 404
+    rate = payload.get('cardsPerPoint')
+    if type(rate) is not int or rate < 1 or rate > 2147483647:
+        return jsonify({'error': 'Cards per point must be a positive whole number'}), 400
+    conn = get_kid_connection_for(kid)
+    try:
+        conn.execute("""
+            INSERT INTO deck_category_opt_in(category_key, cards_per_point) VALUES (?, ?)
+            ON CONFLICT(category_key) DO UPDATE SET cards_per_point = excluded.cards_per_point
+        """, [key, rate])
+        return jsonify({'cardsPerPointByCategory': get_cards_per_point_by_category(conn)}), 200
+    finally:
+        conn.close()

@@ -22,6 +22,7 @@ def practice_config(conn, kid):
     meta = get_shared_deck_category_meta_by_key()
     hydrate_kid_category_config_from_db(kid, category_meta_by_key=meta, conn=conn)
     return {'categoryMetaByKey': meta, 'targetsByCategory': kid.get('sessionCardCountByCategory') or {},
+            'cardsPerPointByCategory': kid['cardsPerPointByCategory'],
             'avatarUrl': avatar_url_for_kid(kid), 'pointTotal': get_point_total(conn)}
 
 

@@ -57,6 +57,7 @@ globalThis.OfflineParentApi = (() => {
             session: { id: id(setup, task), type: task.categoryKey, category_display_name: task.name,
                 behavior_type: task.behavior, has_chinese_specific_logic: task.chinese,
                 practice_mode: mode, delivery_mode: task.delivery, planned_count: task.target,
+                cards_per_point: setup.manifest.practiceConfig.cardsPerPointByCategory[task.categoryKey],
                 parent_finalized: ['done', 'closed'].includes(record.status),
                 started_at: record.startedAt || `${task.date}T12:00:00Z` },
             sheet_task: task.delivery === 'sheet' ? sheet(task, record) : null,

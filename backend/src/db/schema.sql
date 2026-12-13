@@ -114,11 +114,14 @@ CREATE TABLE IF NOT EXISTS deck_category_opt_in (
   drill_speed_cutoff_ms INTEGER,
   task_delivery_mode VARCHAR NOT NULL DEFAULT 'online' CHECK (task_delivery_mode IN ('online', 'sheet')),
   parent_review_required BOOLEAN NOT NULL DEFAULT FALSE,
-  speed_drill_enabled BOOLEAN NOT NULL DEFAULT FALSE
+  speed_drill_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+  cards_per_point INTEGER NOT NULL DEFAULT 10 CHECK (cards_per_point > 0)
 );
 
 ALTER TABLE deck_category_opt_in ADD COLUMN IF NOT EXISTS parent_review_required BOOLEAN DEFAULT FALSE;
 ALTER TABLE deck_category_opt_in ADD COLUMN IF NOT EXISTS speed_drill_enabled BOOLEAN DEFAULT FALSE;
+ALTER TABLE deck_category_opt_in ADD COLUMN IF NOT EXISTS cards_per_point INTEGER DEFAULT 10;
+ALTER TABLE deck_category_opt_in ALTER COLUMN cards_per_point SET NOT NULL;
 
 CREATE SEQUENCE IF NOT EXISTS sheet_session_items_id_seq;
 CREATE TABLE IF NOT EXISTS sheet_session_items (

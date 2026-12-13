@@ -36,6 +36,8 @@ from src.services.points import _family_day_bounds_utc
 from src.services import kid_avatar
 from src.services.deck_source_merge import get_shared_merged_source_decks_for_kid
 from src.services.kid_category_config import (
+    get_cards_per_point,
+    get_cards_per_point_by_category,
     get_category_orphan_deck_name,
     get_category_session_card_count_for_kid,
 )
@@ -759,6 +761,7 @@ def get_kid_report(kid_id):
 
         conn = get_kid_connection_for(kid, read_only=True)
         try:
+            cards_per_point_by_category = get_cards_per_point_by_category(conn)
             rows = conn.execute(
                 """
                 WITH unresolved_cards AS (
@@ -844,6 +847,7 @@ def get_kid_report(kid_id):
                 'avatarUrl': kid_avatar.avatar_url_for_kid(kid),
             },
             'family_timezone': family_timezone,
+            'cardsPerPointByCategory': cards_per_point_by_category,
             'sessions': sessions
         }), 200
     except Exception as e:
@@ -952,8 +956,8 @@ def get_kid_report_session_detail(kid_id, session_id):
                     (rule for rule in matching_rules if bool(rule.get('isActive'))),
                     None,
                 )
-                if matching_rule and matching_rule.get('maxPoint') is not None:
-                    cards_per_point = max(1, int(matching_rule['maxPoint']))
+                if matching_rule:
+                    cards_per_point = get_cards_per_point(conn, session_type)
                 rule_ids = [int(rule['ruleId']) for rule in matching_rules if rule.get('ruleId') is not None]
                 if session_row[3] is not None and rule_ids:
                     placeholders = ', '.join(['?'] * len(rule_ids))
@@ -1184,7 +1188,7 @@ def finish_kid_report_session_here(kid_id, session_id):
                 conn.execute('ROLLBACK')
                 return jsonify({'error': 'This activity needs a point rule before it can be ended'}), 409
 
-            cards_per_point = max(1, int(active_rule.get('maxPoint') or 1)) if active_rule else 0
+            cards_per_point = get_cards_per_point(conn, session_key) if active_rule else 0
             point_eligible_card_count = max(0, answer_count - unresolved_count)
             awarded_points = (
                 point_eligible_card_count // cards_per_point

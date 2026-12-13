@@ -31,6 +31,9 @@ from src.services.shared_deck_category import get_shared_deck_category_meta_by_k
 from src.services.shared_deck_normalize import normalize_shared_deck_tag
 
 
+DEFAULT_CARDS_PER_POINT = 10
+
+
 # =====================================================================
 # === 1. Orphan-deck lookup / get-or-create by name
 # =====================================================================
@@ -94,6 +97,7 @@ def hydrate_kid_category_config_from_db(
             and isinstance(existing_orphan, dict)
             and isinstance(existing_drill, dict)
             and isinstance(existing_opted, list)
+            and isinstance(kid.get('cardsPerPointByCategory'), dict)
         ):
             return kid
 
@@ -111,6 +115,7 @@ def hydrate_kid_category_config_from_db(
     session_by_category = {key: 0 for key in category_keys}
     include_orphan_by_category = {key: DEFAULT_INCLUDE_ORPHAN_IN_QUEUE for key in category_keys}
     drill_speed_by_category = {key: DEFAULT_DRILL_SPEED_CUTOFF_MS for key in category_keys}
+    cards_per_point_by_category = {key: DEFAULT_CARDS_PER_POINT for key in category_keys}
     opted_in_set = set()
 
     local_conn = conn
@@ -126,7 +131,8 @@ def hydrate_kid_category_config_from_db(
               COALESCE({KID_DECK_CATEGORY_OPT_IN_COL_IS_OPTED_IN}, FALSE) AS is_opted_in,
               COALESCE({KID_DECK_CATEGORY_OPT_IN_COL_SESSION_CARD_COUNT}, 0) AS session_card_count,
               COALESCE({KID_DECK_CATEGORY_OPT_IN_COL_INCLUDE_ORPHAN}, TRUE) AS include_orphan,
-              {KID_DECK_CATEGORY_OPT_IN_COL_DRILL_SPEED_CUTOFF_MS} AS drill_speed_cutoff_ms
+              {KID_DECK_CATEGORY_OPT_IN_COL_DRILL_SPEED_CUTOFF_MS} AS drill_speed_cutoff_ms,
+              cards_per_point
             FROM {KID_DECK_CATEGORY_OPT_IN_TABLE}
             """
         ).fetchall()
@@ -142,6 +148,7 @@ def hydrate_kid_category_config_from_db(
             0,
             int(row[2] or 0),
         )
+        cards_per_point_by_category[key] = int(row[5])
         include_orphan_by_category[key] = bool(row[3])
         if row[4] is not None:
             try:
@@ -162,6 +169,7 @@ def hydrate_kid_category_config_from_db(
     kid[SESSION_CARD_COUNT_BY_CATEGORY_FIELD] = session_by_category
     kid[INCLUDE_ORPHAN_BY_CATEGORY_FIELD] = include_orphan_by_category
     kid[DRILL_SPEED_CUTOFF_MS_BY_CATEGORY_FIELD] = drill_speed_by_category
+    kid['cardsPerPointByCategory'] = cards_per_point_by_category
     kid['optedInDeckCategoryKeys'] = opted_in_keys
     return kid
 
@@ -289,3 +297,21 @@ def get_category_orphan_deck(conn, category_key):
     if not key:
         raise ValueError('categoryKey is required')
     return get_orphan_deck(conn, get_category_orphan_deck_name(key))
+
+
+
+def get_cards_per_point(conn, category_key):
+    """The child database is the only source of a subject's scoring rate."""
+    row = conn.execute(
+        'SELECT cards_per_point FROM deck_category_opt_in WHERE category_key = ?',
+        [normalize_shared_deck_tag(category_key)],
+    ).fetchone()
+    return int(row[0]) if row else DEFAULT_CARDS_PER_POINT
+
+
+def get_cards_per_point_by_category(conn):
+    rates = {key: DEFAULT_CARDS_PER_POINT for key in get_shared_deck_category_meta_by_key()}
+    rates.update({key: int(rate) for key, rate in conn.execute(
+        'SELECT category_key, cards_per_point FROM deck_category_opt_in'
+    ).fetchall()})
+    return rates
