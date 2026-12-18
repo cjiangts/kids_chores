@@ -96,6 +96,7 @@ from src.services.points import (
     session_finalization_note,
 )
 from src.services.session_delete import delete_session_with_recompute
+from src.services.shared_deck_queries import get_shared_deck_tags_by_materialized_names
 from src.services.task_dates import SESSION_TASK_TIME_SQL
 from src.services.shared_deck_category import (
     get_session_behavior_type,
@@ -918,7 +919,8 @@ def get_kid_report_session_detail(kid_id, session_id):
                 t4.prompt,
                 t4.answer,
                 t4.submitted_answers,
-                t4.submitted_grades
+                t4.submitted_grades,
+                d.tags
             FROM session_results sr
             LEFT JOIN cards c ON c.id = sr.card_id
             LEFT JOIN decks d ON d.id = c.deck_id
@@ -938,10 +940,15 @@ def get_kid_report_session_detail(kid_id, session_id):
         session_category_display_name = get_deck_category_display_name(session_type, category_meta_by_key)
         cards_per_point = 0
         awarded_points = None
+        shared_source_tags = {}
         family_id = str(kid.get('familyId') or '').strip()
         if family_id:
             shared_conn = get_shared_decks_connection(read_only=True)
             try:
+                if is_type_iii_session_type(session_type):
+                    shared_source_tags = get_shared_deck_tags_by_materialized_names(
+                        shared_conn, {str(row[7] or '').strip() for row in result_rows},
+                    )
                 in_app_rules = list_family_rules(
                     shared_conn,
                     family_id,
@@ -1020,6 +1027,7 @@ def get_kid_report_session_detail(kid_id, session_id):
                 'back': row[6] or '',
                 'source_deck_name': str(row[7] or '').strip(),
                 'source_deck_label': _session_source_deck_label(row[7]),
+                'source_deck_tags': shared_source_tags.get(str(row[7] or '').strip(), list(row[17] or [])),
                 'grade_status': (
                     'pass' if correct_score == 1 or correct_score <= -2
                     else ('partial' if correct_score == 2 else ('fail' if correct_score < 0 else 'unknown'))
@@ -1390,7 +1398,8 @@ def get_kid_report_card_detail(kid_id, card_id):
                 c.back,
                 c.created_at,
                 d.id,
-                d.name
+                d.name,
+                d.tags
             FROM cards c
             JOIN decks d ON d.id = c.deck_id
             WHERE c.id = ?
@@ -1400,6 +1409,10 @@ def get_kid_report_card_detail(kid_id, card_id):
         if not card_row:
             conn.close()
             return jsonify({'error': 'Card not found'}), 404
+
+        with get_shared_decks_connection(read_only=True) as shared_conn:
+            shared_tags = get_shared_deck_tags_by_materialized_names(shared_conn, [card_row[5]])
+        deck_tags = shared_tags.get(card_row[5], list(card_row[6] or []))
 
         queue_preview = None
         category_meta_by_key = get_shared_deck_category_meta_by_key()
@@ -1586,6 +1599,7 @@ def get_kid_report_card_detail(kid_id, card_id):
                 'created_at': card_row[3].isoformat() if card_row[3] else None,
                 'deck_id': int(card_row[4]) if card_row[4] is not None else None,
                 'deck_name': card_row[5] or '',
+                'deck_tags': deck_tags,
                 'chinese_back_content': str(
                     (category_meta_by_key.get(category_key) or {}).get('chinese_back_content') or ''
                 ).strip().lower(),

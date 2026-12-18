@@ -169,13 +169,18 @@ function renderHero(card, attempts, queuePreview) {
     const cardLabel = getCardDisplayLabel(card?.front, card?.back)
         || `#${card?.id || cardId}`;
     const labelText = String(cardLabel || '');
+    const hasType3Attempts = attempts.some(isType3Attempt);
+    const heroLabelHtml = hasType3Attempts
+        ? renderReadingCardHero(card, labelText)
+        : `<span class="${getCardReportHeroLabelClasses(labelText)}">${window.ChineseStrokes.renderText(labelText)}</span>`;
+    const heroReadingClass = hasType3Attempts ? ' card-report-hero-icon--reading' : '';
     const chineseBankMode = getChineseBankMode(card?.chinese_back_content);
     const heroIconHtml = !isKidMode() && chineseBankMode && labelText
-        ? `<a class="card-report-hero-icon card-report-hero-icon-link" href="${escapeHtml(buildChineseBankUrl(chineseBankMode, labelText))}" aria-label="Search Chinese Bank for ${escapeHtml(labelText)}">
-                <span class="${getCardReportHeroLabelClasses(labelText)}">${window.ChineseStrokes.renderText(labelText)}</span>
+        ? `<a class="card-report-hero-icon card-report-hero-icon-link${heroReadingClass}" href="${escapeHtml(buildChineseBankUrl(chineseBankMode, labelText))}" aria-label="Search Chinese Bank for ${escapeHtml(labelText)}">
+                ${heroLabelHtml}
             </a>`
-        : `<div class="card-report-hero-icon">
-                <span class="${getCardReportHeroLabelClasses(labelText)}">${window.ChineseStrokes.renderText(labelText)}</span>
+        : `<div class="card-report-hero-icon${heroReadingClass}">
+                ${heroLabelHtml}
             </div>`;
 
     const counts = { right: 0, fixed: 0, wrong: 0 };
@@ -186,8 +191,9 @@ function renderHero(card, attempts, queuePreview) {
         }
     });
 
-    const sourceDeckLabel = formatSourceDeckLabel(currentDeckName);
-    const hasType3Attempts = attempts.some(isType3Attempt);
+    const sourceDeckLabel = hasType3Attempts
+        ? window.ReadingReportCommon.sourceLabelParts(card?.deck_tags).join(' · ')
+        : formatSourceDeckLabel(currentDeckName);
     const metaBits = [];
     if (subjectName) {
         const subjectIcon = window.icon ? window.icon('book-open', { size: 12, strokeWidth: 2.4 }) : '';
@@ -196,10 +202,6 @@ function renderHero(card, attempts, queuePreview) {
     if (sourceDeckLabel) {
         const deckIcon = window.icon ? window.icon('layers', { size: 12, strokeWidth: 2.4 }) : '';
         metaBits.push(`<span class="report-hero-meta-item"><span class="report-hero-meta-icon">${deckIcon}</span><span class="report-hero-meta-value">${escapeHtml(sourceDeckLabel)}</span></span>`);
-    }
-    if (hasType3Attempts && currentCardBack) {
-        const pageIcon = window.icon ? window.icon('file-text', { size: 12, strokeWidth: 2.4 }) : '';
-        metaBits.push(`<span class="report-hero-meta-item"><span class="report-hero-meta-icon">${pageIcon}</span><span class="report-hero-meta-value">${escapeHtml(currentCardBack)}</span></span>`);
     }
     const addedDate = formatHeroDate(card?.created_at);
     if (addedDate) {
@@ -254,6 +256,13 @@ function renderHero(card, attempts, queuePreview) {
             ${manageCardsHtml}
         </div>
     `;
+}
+
+function renderReadingCardHero(card, title) {
+    const { label, value } = window.ReadingReportCommon.splitPageReference(card?.back);
+    return `<span class="card-report-reading-page-label">${escapeHtml(label)}</span>
+        <span class="card-report-reading-page-value">${escapeHtml(value)}</span>
+        <span class="card-report-reading-title">${escapeHtml(title)}</span>`;
 }
 
 function buildCardManageHref(manageCategoryKey) {

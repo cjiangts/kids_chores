@@ -36,6 +36,24 @@ from src.services.shared_deck_normalize import (
 # === 1. Allowed first tags + shared-deck row queries (first-tag, type-IV)
 # =====================================================================
 
+def get_shared_deck_tags_by_materialized_names(conn, names):
+    shared_ids = {
+        name: parse_shared_deck_id_from_materialized_name(name)
+        for name in names
+    }
+    deck_ids = sorted({deck_id for deck_id in shared_ids.values() if deck_id is not None})
+    if not deck_ids:
+        return {}
+    tags_by_id = dict(conn.execute(
+        'SELECT deck_id, tags FROM deck WHERE deck_id = ANY(?)', [deck_ids]
+    ).fetchall())
+    return {
+        name: list(tags_by_id[deck_id] or [])
+        for name, deck_id in shared_ids.items()
+        if deck_id in tags_by_id
+    }
+
+
 def get_allowed_shared_deck_first_tags(conn):
     """Return allowed first tags from deck categories."""
     categories = get_shared_deck_categories(conn)

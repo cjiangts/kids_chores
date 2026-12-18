@@ -1082,12 +1082,8 @@ function renderAnswerList(container, cards, options = {}) {
         const reportHref = Number.isFinite(Number(item?.card_id)) && reportFrom
             ? buildCardReportHref(item.card_id, reportFrom, resultId)
             : '';
-        const typeIIITitleLength = [...displayLabel].length;
-        const typeIIITitleSizeClass = typeIIITitleLength > 8 ? 'size-sm' : (typeIIITitleLength > 4 ? 'size-md' : 'size-lg');
         const typeIIITitleTileHtml = typeIII
-            ? (reportHref
-                ? `<a class="answer-type3-title-tile" href="${escapeHtml(reportHref)}" aria-label="Open history for ${escapeHtml(displayLabel)}" title="${escapeHtml(displayLabel)}"><span class="answer-type3-title-tile-text ${typeIIITitleSizeClass}">${escapeHtml(displayLabel)}</span></a>`
-                : `<span class="answer-type3-title-tile" title="${escapeHtml(displayLabel)}" aria-label="${escapeHtml(displayLabel)}"><span class="answer-type3-title-tile-text ${typeIIITitleSizeClass}">${escapeHtml(displayLabel)}</span></span>`)
+            ? renderTypeIIIPageTile(item, reportHref)
             : `<div class="answer-label${currentSessionHasChineseSpecificLogic ? ' chinese-specific' : ''}">${renderMathHtml(displayLabel)}</div>`;
         const useCompactLink = compact && !!reportHref && !options.parentReview;
         const tagName = options.parentReview ? 'button' : useCompactLink ? 'a' : 'div';
@@ -1465,25 +1461,23 @@ function getType4SubmittedAnswers(item) {
     return getLoggedSubmittedAnswers(item);
 }
 
-function renderTypeIIIAnswerDetails(item) {
-    if (!isTypeIIIReviewSession()) {
-        return '';
-    }
+function renderTypeIIIPageTile(item, reportHref) {
     const back = String(item?.back || '').trim();
-    let sourceDeck = String(item?.source_deck_label || item?.source_deck_name || '').trim();
-    if (currentSessionType && sourceDeck.toLowerCase().startsWith(`${currentSessionType.toLowerCase()}_`)) {
-        sourceDeck = sourceDeck.slice(currentSessionType.length + 1);
-    }
-    const detailBits = [];
-    if (back) {
-        detailBits.push(`<span class="report-hero-meta-item"><span class="report-hero-meta-value">${escapeHtml(back)}</span></span>`);
-    }
-    if (sourceDeck) {
-        detailBits.push(`<span class="report-hero-meta-item"><span class="report-hero-meta-value">${escapeHtml(sourceDeck)}</span></span>`);
-    }
-    return detailBits.length
-        ? `<div class="answer-type3-details report-hero-meta">${detailBits.join('')}</div>`
-        : '';
+    const { label, value } = window.ReadingReportCommon.splitPageReference(back);
+    const sizeClass = value.length > 7 ? 'size-sm' : value.length > 4 ? 'size-md' : 'size-lg';
+    const content = `<span class="answer-type3-page-label">${escapeHtml(label)}</span><span class="answer-type3-title-tile-text ${sizeClass}">${escapeHtml(value)}</span>`;
+    const title = `${back || 'Page unavailable'} · ${getAnswerPrimaryLabel(item)}`;
+    return reportHref
+        ? `<a class="answer-type3-title-tile" href="${escapeHtml(reportHref)}" aria-label="${escapeHtml(`Open history: ${title}`)}" title="${escapeHtml(title)}">${content}</a>`
+        : `<span class="answer-type3-title-tile" title="${escapeHtml(title)}">${content}</span>`;
+}
+
+function renderTypeIIIAnswerDetails(item) {
+    const title = getAnswerPrimaryLabel(item) || '(blank)';
+    const parts = window.ReadingReportCommon.sourceLabelParts(item?.source_deck_tags);
+    return `<div class="answer-type3-title">${escapeHtml(title)}</div>${parts.length
+        ? `<div class="answer-type3-details">${parts.map((part) => `<span>${escapeHtml(part)}</span>`).join('<span class="answer-type3-sep" aria-hidden="true">·</span>')}</div>`
+        : ''}`;
 }
 
 function isTypeIIIReviewSession() {

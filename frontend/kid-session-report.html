@@ -550,10 +550,11 @@
 
         .answer-type3-hero {
             display: grid;
-            grid-template-columns: 87px minmax(0, 1fr);
+            grid-template-columns: 67px minmax(0, 1fr);
             align-items: center;
-            gap: 0.25rem;
+            gap: 0.7rem;
             min-width: 0;
+            flex: 1 1 210px;
         }
 
         .answer-type3-title-tile {
@@ -562,29 +563,32 @@
             align-items: center;
             justify-content: center;
             flex: 0 0 auto;
-            width: 87px;
-            height: var(--paradigm-button-height, 26px);
-            border-radius: 12px;
-            background: #f3f5fb;
-            color: #2f3c7e;
+            flex-direction: column;
+            gap: 0.105rem;
+            width: 67px;
+            min-height: 49px;
+            padding: 0.315rem 0.175rem;
+            border-radius: 8px;
+            background: #eee8ff;
+            color: #3926aa;
             overflow: hidden;
             text-decoration: none;
         }
 
         .answer-type3-title-tile-text {
-            padding: 0 0.25rem;
+            padding: 0 0.175rem;
             color: currentColor;
-            font-family: var(--font-kaiti);
-            font-weight: 400;
-            line-height: 1.15;
+            font-family: inherit;
+            font-weight: 750;
+            line-height: 1.1;
             overflow: hidden;
             overflow-wrap: anywhere;
             text-align: center;
         }
 
-        .answer-type3-title-tile-text.size-lg { font-size: 1.2rem; }
-        .answer-type3-title-tile-text.size-md { font-size: 0.78rem; }
-        .answer-type3-title-tile-text.size-sm { font-size: 0.68rem; }
+        .answer-type3-title-tile-text.size-lg { font-size: 1.26rem; }
+        .answer-type3-title-tile-text.size-md { font-size: 1.015rem; }
+        .answer-type3-title-tile-text.size-sm { font-size: 0.735rem; }
 
         a.answer-type3-title-tile:hover,
         a.answer-type3-title-tile:focus-visible {
@@ -595,10 +599,6 @@
 
         .answer-type3-hero-content {
             min-width: 0;
-        }
-
-        .answer-type3-hero-content .answer-type3-details {
-            margin-top: 0;
         }
 
         .answer-grid.compact .answer-head-row {
@@ -635,35 +635,35 @@
             -webkit-box-orient: vertical;
         }
 
-        .answer-type3-details {
-            margin-top: 0.35rem;
-            display: flex;
-            flex-direction: column;
-            flex-wrap: wrap;
-            align-items: flex-start;
-            gap: 0;
+        .answer-type3-page-label {
+            font-size: 0.455rem;
+            font-weight: 750;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
         }
 
-        .answer-type3-back {
-            color: #33406f;
-            font-size: 0.82rem;
-            line-height: 1.25;
-            font-weight: 500;
-            white-space: nowrap;
+        .answer-type3-title {
+            color: #20274d;
+            font-size: 1rem;
+            font-weight: 650;
+            line-height: 1.35;
+            overflow-wrap: anywhere;
+        }
+
+        .answer-type3-details {
+            margin-top: 0.2rem;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: baseline;
+            gap: 0.15rem 0.35rem;
+            color: #6a7596;
+            font-size: 0.78rem;
+            line-height: 1.35;
             overflow-wrap: anywhere;
         }
 
         .answer-type3-sep {
             color: #a2abc6;
-            font-size: 0.74rem;
-            line-height: 1;
-        }
-
-        .answer-type3-source {
-            color: #6a7596;
-            font-size: 0.76rem;
-            line-height: 1.25;
-            font-weight: 600;
         }
 
         .answer-seen-count-badge {
@@ -868,19 +868,6 @@
 
             .answer-type3-details {
                 margin-top: 0.28rem;
-            }
-
-            .answer-type3-back {
-                font-size: 0.76rem;
-                line-height: 1.2;
-            }
-
-            .answer-type3-source {
-                font-size: 0.7rem;
-            }
-
-            .answer-type3-sep {
-                font-size: 0.68rem;
             }
 
             .answer-grid {
@@ -1195,6 +1182,7 @@
     <script src="chinese-strokes.js"></script>
     <script src="practice-manage-common.js"></script>
     <script src="deck-category-common.js"></script>
+    <script src="reading-report-common.js"></script>
     <script src="icons.js"></script>
     <script src="kid-point-balance.js"></script>
     <script src="family-user-switcher.js"></script>
