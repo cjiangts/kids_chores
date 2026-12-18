@@ -41,7 +41,7 @@ async function downloadBackup() {
     } finally {
         downloadBackupBtn.disabled = false;
         const downloadLabelReset = downloadBackupBtn.querySelector('.btn-label');
-        if (downloadLabelReset) downloadLabelReset.textContent = 'Download Backup';
+        if (downloadLabelReset) downloadLabelReset.textContent = 'Download';
     }
 }
 
@@ -90,7 +90,7 @@ async function restoreBackup(file, password) {
     } finally {
         restoreBackupBtn.disabled = false;
         const restoreLabelReset = restoreBackupBtn.querySelector('.btn-label');
-        if (restoreLabelReset) restoreLabelReset.textContent = 'Restore Backup';
+        if (restoreLabelReset) restoreLabelReset.textContent = 'Restore';
     }
 }
 

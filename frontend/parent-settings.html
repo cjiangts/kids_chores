@@ -17,388 +17,13 @@
     <link rel="stylesheet" href="home-redesign-v4.css">
     <link rel="stylesheet" href="kid-app-navigation.css">
     <link rel="stylesheet" href="avatar-editor.css">
-    <style>
-        .settings-row {
-            display: flex;
-            gap: 0.75rem;
-            flex-wrap: wrap;
-            align-items: center;
-            flex-direction: row;
-        }
-
-        .settings-card-body {
-            background: transparent;
-            border: 0;
-            border-radius: 0;
-            padding: 0;
-            box-shadow: none;
-        }
-
-        .settings-note {
-            color: #666;
-            font-size: 0.9rem;
-        }
-
-        .tz-dropdown {
-            margin-top: 0.25rem;
-        }
-
-        .tz-current-note {
-            font-size: 0.82rem;
-            color: #707a8f;
-            margin-bottom: 0.35rem;
-        }
-
-        .family-settings-actions {
-            display: flex;
-            gap: 0.6rem;
-            flex-wrap: wrap;
-        }
-
-        .family-settings-actions .admin-action-card {
-            flex: 1 1 145px;
-            min-width: 0;
-        }
-
-        @media (max-width: 520px) {
-            .tz-dropdown {
-                max-width: none;
-                width: 100%;
-            }
-        }
-
-        .trusted-browser-list {
-            margin-top: 0.35rem;
-        }
-
-        .trusted-browser-card {
-            display: flex;
-            align-items: center;
-            gap: 0.7rem;
-            flex-wrap: wrap;
-            padding: 0.55rem 0;
-            border-bottom: 1px solid #e3e6fb;
-        }
-
-        .trusted-browser-card:last-child {
-            border-bottom: 0;
-        }
-
-        .trusted-browser-title {
-            display: flex;
-            align-items: center;
-            gap: 0.35rem;
-            min-width: 0;
-            color: #2f3c7e;
-            font-size: 0.76rem;
-            font-weight: 700;
-            line-height: 1.2;
-        }
-
-        .trusted-browser-name {
-            min-width: 0;
-            overflow-wrap: anywhere;
-            word-break: break-word;
-            white-space: normal;
-        }
-
-        .trusted-browser-current-dot {
-            flex: 0 0 auto;
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            background: #2f9e44;
-            box-shadow: 0 0 0 3px rgba(47, 158, 68, 0.18);
-        }
-
-        .trusted-browser-times {
-            display: flex;
-            flex-direction: column;
-            gap: 0.05rem;
-            white-space: nowrap;
-        }
-
-        .trusted-browser-meta {
-            color: #66718f;
-            font-size: 0.72rem;
-            line-height: 1.3;
-        }
-
-        .trusted-browser-card .trusted-browser-times {
-            margin-left: auto;
-        }
-
-        .success {
-            background: #2f9e44;
-            color: #fff;
-            padding: 12px;
-            border-radius: 8px;
-            margin-top: 1rem;
-        }
-
-        .success.hidden {
-            display: none;
-        }
-
-        .kids-manage-list {
-            margin-top: 0.35rem;
-        }
-
-        .kids-manage-list:empty {
-            margin-top: 0;
-        }
-
-        .kids-manage-row {
-            display: flex;
-            align-items: center;
-            gap: 0.7rem;
-            flex-wrap: wrap;
-            padding: 0.55rem 0;
-            border-bottom: 1px solid #e3e6fb;
-        }
-
-        .kids-manage-row:last-child {
-            border-bottom: 0;
-        }
-
-        .kids-manage-avatar {
-            width: 34px;
-            height: 34px;
-            min-width: 34px;
-            font-size: 1rem;
-            overflow: hidden;
-            flex: 0 0 auto;
-        }
-
-        .kids-manage-avatar--photo {
-            background: #fff;
-        }
-
-        .kids-manage-avatar-img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-            border-radius: 50%;
-            display: block;
-        }
-
-        .kids-manage-name {
-            font-weight: 700;
-            color: #2f3c7e;
-            font-size: 0.85rem;
-        }
-
-        .kids-manage-row-action {
-            margin-left: auto;
-        }
-
-        .kids-manage-offline-pill {
-            gap: .3rem;
-            padding: 0 .6rem;
-            border-radius: 999px;
-            background: #e4f5ec;
-            color: #267c58;
-        }
-
-        .kids-manage-row.is-confirming .kids-manage-row-action {
-            display: none;
-        }
-
-        .kids-manage-confirm {
-            display: none;
-            margin-left: auto;
-            align-items: center;
-            gap: 0.5rem;
-            flex-wrap: wrap;
-        }
-
-        .kids-manage-row.is-confirming .kids-manage-confirm {
-            display: flex;
-        }
-
-        .kids-manage-add {
-            display: flex;
-            align-items: center;
-            gap: 0.6rem;
-            flex-wrap: wrap;
-            margin-top: 0.5rem;
-        }
-
-        .kids-manage-input {
-            flex: 1 1 200px;
-            min-width: 0;
-        }
-
-        .kids-manage-pw {
-            flex: 0 1 150px;
-        }
-
-        .family-accounts-list {
-            margin-top: 0.85rem;
-        }
-
-        .family-account-card {
-            padding: 0.75rem 0;
-            border-bottom: 1px solid #e3e6fb;
-        }
-
-        .family-account-card:last-child {
-            border-bottom: 0;
-        }
-
-        .family-account-card-top {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: 0.9rem;
-            flex-wrap: wrap;
-        }
-
-        .family-account-card-title {
-            margin: 0;
-            color: #1f2b4d;
-            font-size: 1rem;
-            line-height: 1.2;
-            font-weight: 800;
-        }
-
-        .family-account-card-title code {
-            font-size: 0.92em;
-        }
-
-        .family-account-card-flags {
-            color: #60708f;
-            font-size: 0.92rem;
-            font-weight: 600;
-        }
-
-        .family-account-card-lines {
-            margin-top: 0.45rem;
-        }
-
-        .family-account-card-lines .settings-note + .settings-note {
-            margin-top: 0.18rem;
-        }
-
-        .family-account-card-action {
-            margin-left: auto;
-        }
-
-        .family-account-protected {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-height: var(--control-height);
-            padding: 0.5rem 0.9rem;
-            border-radius: var(--control-radius);
-            border: 1px solid #d2d9eb;
-            background: #f4f6fc;
-            color: #60708f;
-            font-size: 0.95rem;
-            font-weight: 500;
-            white-space: nowrap;
-        }
-
-        .password-modal.modal-content {
-            max-width: 430px;
-            width: min(430px, 92vw);
-            padding: 24px 22px;
-        }
-
-        .password-modal-copy {
-            margin: -0.4rem 0 1rem;
-            color: #5f6d88;
-            font-size: 0.94rem;
-            line-height: 1.4;
-        }
-
-        .password-modal .form-group:last-of-type {
-            margin-bottom: 0;
-        }
-
-        .password-modal .auth-input-wrap {
-            position: relative;
-        }
-
-        .password-modal .auth-input-wrap .lead-icon {
-            position: absolute;
-            left: 14px;
-            top: 50%;
-            transform: translateY(-50%);
-            width: 18px;
-            height: 18px;
-            color: #6f7df0;
-            pointer-events: none;
-        }
-
-        .password-modal .auth-input-wrap input {
-            width: 100%;
-            box-sizing: border-box;
-            padding: 12px 42px 12px 42px;
-            border-radius: 12px;
-            border: 1.5px solid #e3e6f3;
-            background: #fff;
-            font-size: 0.98rem;
-            color: #1f2647;
-            transition: border-color 0.15s ease, box-shadow 0.15s ease;
-        }
-
-        .password-modal .auth-input-wrap input:focus {
-            outline: none;
-            border-color: #6f7df0;
-            box-shadow: 0 0 0 3px rgba(111, 125, 240, 0.18);
-        }
-
-        .password-modal .password-toggle {
-            position: absolute;
-            right: 12px;
-            top: 50%;
-            transform: translateY(-50%);
-            background: transparent;
-            border: 0;
-            padding: 4px;
-            cursor: pointer;
-            color: #6f7df0;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-        }
-
-        .password-modal .password-toggle svg {
-            width: 20px;
-            height: 20px;
-        }
-
-        .password-modal .error,
-        .password-modal .success {
-            margin-top: 0.8rem;
-        }
-
-        .password-modal-actions {
-            display: flex;
-            justify-content: flex-end;
-            gap: 0.55rem;
-            flex-wrap: wrap;
-            margin-top: 1rem;
-        }
-
-        @media (max-width: 640px) {
-            .family-account-card-top {
-                align-items: stretch;
-            }
-
-            .family-account-card-action {
-                margin-left: 0;
-            }
-        }
-    </style>
 </head>
 <body class="manage-page parent-settings-page">
     <div class="container">
         <header class="page-header-with-back page-header-with-actions">
             <div class="page-header-row">
                 <h1>
-                    <span class="page-title-icon" aria-hidden="true">⚙️</span>
+                    <span class="page-title-icon" data-icon="settings" aria-hidden="true"></span>
                     Family Settings
                 </h1>
                 <div class="page-header-actions" data-family-user-switcher></div>
@@ -406,7 +31,7 @@
         </header>
 
         <main>
-            <div class="family-settings-actions" role="toolbar" aria-label="Family settings actions">
+            <div class="family-settings-actions admin-action-grid admin-action-grid--two" role="toolbar" aria-label="Family settings actions">
                 <button type="button" id="openChangePasswordBtn" class="admin-action-card">
                     <span class="admin-action-card-icon admin-action-card-icon--violet" aria-hidden="true">
                         <span class="icon" data-icon="key" data-icon-size="22"></span>
@@ -421,31 +46,31 @@
                 </a>
             </div>
 
-            <section class="settings-card settings-section">
-                <div class="settings-card-body">
+            <section class="paradigm-settings-panel">
+                <div class="paradigm-stack">
                     <div class="paradigm-panel-title">
                         <span class="paradigm-panel-title-icon"><span class="icon" data-icon="users"></span></span>
                         <h2 class="paradigm-panel-heading">Children</h2>
                     </div>
-                    <div id="kidsManageList" class="kids-manage-list"></div>
-                    <form id="addKidForm" class="kids-manage-add" autocomplete="off">
-                        <input type="text" id="addKidNameInput" class="paradigm-input kids-manage-input" placeholder="New child's name" maxlength="50" autocomplete="off" required>
-                        <button type="submit" id="addKidBtn" class="paradigm-icon-btn" aria-label="Add child" title="Add child">
-                            <span class="icon" data-icon="plus" data-icon-size="16"></span>
+                    <div id="kidsManageList"></div>
+                    <form id="addKidForm" class="paradigm-inline-editor" autocomplete="off">
+                        <input type="text" id="addKidNameInput" class="paradigm-input paradigm-row-fill" placeholder="New child's name" maxlength="50" autocomplete="off" required>
+                        <button type="submit" id="addKidBtn" class="paradigm-btn paradigm-btn--pill" aria-label="Add child" title="Add child">
+                            <span class="icon" data-icon="plus" aria-hidden="true"></span><span>Add</span>
                         </button>
                     </form>
                     <div id="kidsManageError" class="error hidden"></div>
-                    <div id="kidsManageSuccess" class="success hidden"></div>
+                    <div id="kidsManageSuccess" class="paradigm-feedback paradigm-feedback--success hidden"></div>
                 </div>
             </section>
 
-            <section class="settings-card settings-section">
-                <div class="settings-card-body">
+            <section class="paradigm-settings-panel">
+                <div class="paradigm-stack">
                     <div class="paradigm-panel-title">
                         <span class="paradigm-panel-title-icon"><span class="icon" data-icon="clock"></span></span>
                         <h2 class="paradigm-panel-heading">Timezone Setting</h2>
                     </div>
-                    <div class="settings-note">Daily stars and daily completion reset at local midnight in this time zone.</div>
+                    <div class="paradigm-note">Daily stars and daily completion reset at local midnight in this time zone.</div>
                     <div class="tz-dropdown">
                         <button id="timezoneMenuBtn" type="button" class="tz-dropdown-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Time zone">
                             <span class="tz-dropdown-btn-icon" data-icon="clock" data-icon-stroke="2"></span>
@@ -454,121 +79,110 @@
                         </button>
                         <div id="timezoneMenuPopover" class="tz-dropdown-popover hidden" role="menu" aria-hidden="true"></div>
                     </div>
-                    <div id="timezoneCurrentNote" class="tz-current-note hidden"></div>
+                    <div id="timezoneCurrentNote" class="paradigm-note hidden"></div>
                     <div id="timezoneError" class="error hidden"></div>
-                    <div id="timezoneSuccess" class="success hidden"></div>
+                    <div id="timezoneSuccess" class="paradigm-feedback paradigm-feedback--success hidden"></div>
                 </div>
             </section>
 
-            <section class="settings-card settings-section">
-                <div class="settings-card-body">
+            <section class="paradigm-settings-panel">
+                <div class="paradigm-stack">
                     <div class="paradigm-panel-title">
                         <span class="paradigm-panel-title-icon"><span class="icon" data-icon="shield-check"></span></span>
                         <h2 class="paradigm-panel-heading">Trusted Browsers</h2>
                     </div>
-                    <div class="settings-note">Browsers in this list can enter parent mode without re-entering the family password.</div>
-                    <div id="trustedBrowsersEmpty" class="settings-note hidden">No trusted browsers yet.</div>
-                    <div id="trustedBrowsersList" class="trusted-browser-list"></div>
+                    <div class="paradigm-note">Browsers in this list can enter parent mode without re-entering the family password.</div>
+                    <div id="trustedBrowsersEmpty" class="paradigm-note hidden">No trusted browsers yet.</div>
+                    <div id="trustedBrowsersList"></div>
                     <div id="trustedBrowsersError" class="error hidden"></div>
-                    <div id="trustedBrowsersSuccess" class="success hidden"></div>
+                    <div id="trustedBrowsersSuccess" class="paradigm-feedback paradigm-feedback--success hidden"></div>
                 </div>
             </section>
 
-            <section id="backupSettingsCard" class="settings-card settings-section">
-                <div class="settings-card-body">
+            <section id="backupSettingsCard" class="paradigm-settings-panel">
+                <div class="paradigm-stack">
                     <div class="paradigm-panel-title">
                         <span class="paradigm-panel-title-icon"><span class="icon" data-icon="save"></span></span>
                         <h2 class="paradigm-panel-heading">Backup & Restore</h2>
-                        <span id="backupInfo" class="paradigm-panel-meta settings-note backup-info"></span>
+                        <span id="backupInfo" class="paradigm-panel-meta"></span>
                     </div>
-                    <div class="settings-row backup-actions-row">
-                        <button id="downloadBackupBtn" class="paradigm-btn">
-                            <span class="btn-icon" aria-hidden="true">
-                                <span class="icon" data-icon="download" data-icon-size="20"></span>
-                            </span>
-                            <span class="btn-label">Download Backup</span>
+                    <div class="paradigm-row-action-group">
+                        <button id="downloadBackupBtn" class="paradigm-btn paradigm-btn--pill">
+                            <span class="icon" data-icon="download" aria-hidden="true"></span>
+                            <span class="btn-label">Download</span>
                         </button>
-                        <button id="restoreBackupBtn" class="paradigm-btn">
-                            <span class="btn-icon" aria-hidden="true">
-                                <span class="icon" data-icon="upload" data-icon-size="20"></span>
-                            </span>
-                            <span class="btn-label">Restore Backup</span>
+                        <button id="restoreBackupBtn" class="paradigm-btn paradigm-btn--pill">
+                            <span class="icon" data-icon="upload" aria-hidden="true"></span>
+                            <span class="btn-label">Restore</span>
                         </button>
-                        <button id="rebuildDbBtn" class="paradigm-btn">
-                            <span class="btn-icon" aria-hidden="true">
-                                <span class="icon" data-icon="refresh-cw" data-icon-size="20"></span>
-                            </span>
-                            <span class="btn-label">Rebuild Databases</span>
+                        <button id="rebuildDbBtn" class="paradigm-btn paradigm-btn--pill">
+                            <span class="icon" data-icon="refresh-cw" aria-hidden="true"></span>
+                            <span class="btn-label">Rebuild DB</span>
                         </button>
                         <input type="file" id="backupFileInput" accept=".zip" class="hidden">
                     </div>
-                    <div id="rebuildDbResult" class="settings-note hidden"></div>
+                    <div id="rebuildDbResult" class="paradigm-note hidden"></div>
                 </div>
             </section>
 
-            <section id="familyAdminCard" class="settings-card settings-section hidden">
-                <div class="settings-card-body">
+            <section id="familyAdminCard" class="paradigm-settings-panel hidden">
+                <div class="paradigm-stack">
                     <div class="paradigm-panel-title">
                         <span class="paradigm-panel-title-icon"><span class="icon" data-icon="users"></span></span>
                         <h2 class="paradigm-panel-heading">Manage Families</h2>
                     </div>
-                    <p class="settings-note">Super-family can delete non-super families.</p>
-                    <div id="familyStorageSummary" class="settings-note hidden"></div>
-                    <div id="familyAccountsEmpty" class="settings-note hidden">No family accounts found.</div>
-                    <div id="familyAccountsList" class="family-accounts-list"></div>
+                    <p class="paradigm-note">Super-family can delete non-super families.</p>
+                    <div id="familyStorageSummary" class="paradigm-metric-grid hidden"></div>
+                    <div id="familyAccountsEmpty" class="paradigm-note hidden">No family accounts found.</div>
+                    <div id="familyAccountsList"></div>
                     <div id="familyAdminError" class="error hidden"></div>
-                    <div id="familyAdminSuccess" class="success hidden"></div>
+                    <div id="familyAdminSuccess" class="paradigm-feedback paradigm-feedback--success hidden"></div>
                 </div>
             </section>
 
-            <div id="successMessage" class="success hidden"></div>
+            <div id="successMessage" class="paradigm-feedback paradigm-feedback--success hidden"></div>
             <div id="errorMessage" class="error hidden"></div>
         </main>
     </div>
 
-    <div id="changePasswordModal" class="modal hidden">
-        <div class="modal-content password-modal" role="dialog" aria-modal="true" aria-labelledby="changePasswordModalTitle">
-            <h2 id="changePasswordModalTitle"><span class="icon" data-icon="key" data-icon-size="22"></span> Change Password</h2>
-            <p class="password-modal-copy">Update the family password.</p>
-            <form id="passwordForm">
+    <div id="changePasswordModal" class="modal manage-popup-modal hidden">
+        <div class="modal-content paradigm-stack" role="dialog" aria-modal="true" aria-labelledby="changePasswordModalTitle">
+            <h2 id="changePasswordModalTitle" class="paradigm-panel-title"><span class="icon" data-icon="key" data-icon-size="22"></span> Change Password</h2>
+            <p class="paradigm-note">Update the family password.</p>
+            <form id="passwordForm" class="paradigm-compact-form paradigm-stack">
                 <div class="form-group">
                     <label for="currentPassword">Current password</label>
-                    <div class="auth-input-wrap has-toggle">
-                        <span class="lead-icon" data-icon="lock" data-icon-stroke="2"></span>
-                        <input type="password" id="currentPassword" autocomplete="current-password" required>
-                        <button type="button" class="password-toggle" data-target="currentPassword" aria-label="Show password">
-                            <span data-icon="eye" data-icon-stroke="2"></span>
+                    <div class="paradigm-row-action-group paradigm-row-action-group--stretch">
+                        <input type="password" class="paradigm-input" id="currentPassword" autocomplete="current-password" required>
+                        <button type="button" class="password-toggle paradigm-btn paradigm-btn--pill" data-target="currentPassword" aria-label="Show password">
+                            Show
                         </button>
                     </div>
                 </div>
                 <div class="form-group">
                     <label for="newPassword">New password</label>
-                    <div class="auth-input-wrap has-toggle">
-                        <span class="lead-icon" data-icon="lock" data-icon-stroke="2"></span>
-                        <input type="password" id="newPassword" autocomplete="new-password" required>
-                        <button type="button" class="password-toggle" data-target="newPassword" aria-label="Show password">
-                            <span data-icon="eye" data-icon-stroke="2"></span>
+                    <div class="paradigm-row-action-group paradigm-row-action-group--stretch">
+                        <input type="password" class="paradigm-input" id="newPassword" autocomplete="new-password" required>
+                        <button type="button" class="password-toggle paradigm-btn paradigm-btn--pill" data-target="newPassword" aria-label="Show password">
+                            Show
                         </button>
                     </div>
                 </div>
                 <div class="form-group">
                     <label for="confirmPassword">Repeat new password</label>
-                    <div class="auth-input-wrap has-toggle">
-                        <span class="lead-icon" data-icon="lock" data-icon-stroke="2"></span>
-                        <input type="password" id="confirmPassword" autocomplete="new-password" required>
-                        <button type="button" class="password-toggle" data-target="confirmPassword" aria-label="Show password">
-                            <span data-icon="eye" data-icon-stroke="2"></span>
+                    <div class="paradigm-row-action-group paradigm-row-action-group--stretch">
+                        <input type="password" class="paradigm-input" id="confirmPassword" autocomplete="new-password" required>
+                        <button type="button" class="password-toggle paradigm-btn paradigm-btn--pill" data-target="confirmPassword" aria-label="Show password">
+                            Show
                         </button>
                     </div>
                 </div>
                 <div id="passwordError" class="error hidden"></div>
-                <div id="passwordSuccess" class="success hidden"></div>
-                <div class="password-modal-actions">
-                    <button type="button" id="closeChangePasswordBtn" class="paradigm-decision-btn paradigm-decision-btn--cancel" aria-label="Close" title="Close">
-                        <span class="icon" data-icon="x" data-icon-size="18" data-icon-stroke="2.7"></span>
+                <div id="passwordSuccess" class="paradigm-feedback paradigm-feedback--success hidden"></div>
+                <div class="paradigm-edit-actions">
+                    <button type="button" id="closeChangePasswordBtn" class="paradigm-edit-action paradigm-edit-action--cancel">Cancel
                     </button>
-                    <button type="submit" id="changePasswordBtn" class="paradigm-decision-btn paradigm-decision-btn--confirm" aria-label="Update password" title="Update password">
-                        <span class="icon" data-icon="check" data-icon-size="18" data-icon-stroke="2.7"></span>
+                    <button type="submit" id="changePasswordBtn" class="paradigm-edit-action paradigm-edit-action--confirm"><span class="btn-label">Confirm</span>
                     </button>
                 </div>
             </form>
@@ -578,7 +192,7 @@
     <dialog id="offlineSetupDialog" class="offline-setup-dialog" aria-labelledby="offlineSetupTitle">
         <div class="offline-setup-head">
             <h2 id="offlineSetupTitle">Offline practice</h2>
-            <button type="button" class="paradigm-icon-btn" data-offline-cancel aria-label="Close"><span data-icon="x" data-icon-size="20"></span></button>
+            <button type="button" class="paradigm-btn paradigm-btn--pill" data-offline-cancel>Close</button>
         </div>
         <form id="offlineSetupForm">
         <div class="offline-child offline-child--readonly" data-offline-child></div>

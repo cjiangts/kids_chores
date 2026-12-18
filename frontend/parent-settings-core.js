@@ -144,7 +144,7 @@ if (changePasswordModal) {
         btn.addEventListener('click', () => {
             const show = input.type === 'password';
             input.type = show ? 'text' : 'password';
-            btn.innerHTML = window.icon(show ? 'eye-off' : 'eye', { strokeWidth: 2 });
+            btn.textContent = show ? 'Hide' : 'Show';
             btn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
         });
     });
@@ -284,7 +284,7 @@ if (rebuildDbBtn) {
 
 if (trustedBrowsersList) {
     trustedBrowsersList.addEventListener('click', async (event) => {
-        const target = getClosestEventTarget(event, 'button[data-action="delete-trusted-browser"][data-browser-id]');
+        const target = getClosestEventTarget(event, 'button[data-action][data-browser-id]');
         if (!target) {
             return;
         }
@@ -292,7 +292,27 @@ if (trustedBrowsersList) {
         if (!browserId) {
             return;
         }
-        await deleteTrustedBrowser(browserId);
+        const action = target.dataset.action;
+        if (action === 'rename-trusted-browser' || action === 'cancel-rename-trusted-browser') {
+            const form = target.closest('.trusted-browser-card')?.querySelector('[data-trusted-browser-rename]');
+            if (!form) return;
+            form.hidden = action === 'cancel-rename-trusted-browser';
+            const input = form.elements.namedItem('label');
+            if (form.hidden) {
+                form.reset();
+            } else {
+                input.focus();
+                input.select();
+            }
+        } else if (action === 'delete-trusted-browser') {
+            await deleteTrustedBrowser(browserId);
+        }
+    });
+    trustedBrowsersList.addEventListener('submit', async (event) => {
+        const form = event.target.closest('[data-trusted-browser-rename]');
+        if (!form) return;
+        event.preventDefault();
+        await renameTrustedBrowser(form);
     });
 }
 
@@ -529,7 +549,7 @@ async function changePassword() {
     } finally {
         changePasswordBtn.disabled = false;
         const changePwLabelReset = changePasswordBtn.querySelector('.btn-label');
-        if (changePwLabelReset) changePwLabelReset.textContent = 'Update Password';
+        if (changePwLabelReset) changePwLabelReset.textContent = 'Confirm';
     }
 }
 
@@ -544,7 +564,7 @@ function readLocalTrustedBrowser() {
         if (!raw) return null;
         const parsed = JSON.parse(raw);
         const id = String(parsed?.id || '').trim();
-        return id ? { id } : null;
+        return id ? { ...parsed, id } : null;
     } catch (error) {
         return null;
     }
@@ -600,29 +620,86 @@ function renderTrustedBrowsers(items) {
         const label = String(browser?.label || 'Trusted browser').trim() || 'Trusted browser';
         const isCurrent = Boolean(localTrusted && localTrusted.id === browserId);
         const currentDot = isCurrent
-            ? '<span class="trusted-browser-current-dot" title="This browser" aria-label="This browser"></span>'
+            ? '<span class="paradigm-status-dot" title="This browser" aria-label="This browser"></span>'
             : '';
         const createdAt = formatTrustedBrowserTime(browser?.createdAt);
         const lastUsedAt = formatTrustedBrowserTime(browser?.lastUsedAt);
         return `
-            <div class="trusted-browser-card">
-                <div class="trusted-browser-title">
+            <div class="trusted-browser-card paradigm-list-row paradigm-list-row--with-meta">
+                <div class="paradigm-row-title">
                     <span class="icon" data-icon="monitor" data-icon-size="16" data-icon-stroke="2.2"></span>
-                    <span class="trusted-browser-name">${escapeHtml(label)}</span>
+                    ${isCurrent
+                        ? `<button type="button" class="paradigm-text-icon-btn" data-action="rename-trusted-browser" data-browser-id="${escapeHtml(browserId)}" aria-label="Rename this browser" title="Rename this browser"><span class="trusted-browser-name paradigm-row-label">${escapeHtml(label)}</span>${window.icon('pencil', { size: 12, strokeWidth: 2.2 })}</button>`
+                        : `<span class="trusted-browser-name paradigm-row-label">${escapeHtml(label)}</span>`}
                     ${currentDot}
                 </div>
-                <div class="trusted-browser-times">
-                    <span class="trusted-browser-meta">Trusted ${escapeHtml(createdAt)}</span>
-                    <span class="trusted-browser-meta">Last used ${escapeHtml(lastUsedAt)}</span>
+                <div class="paradigm-stack paradigm-row-end">
+                    <span class="paradigm-note">Trusted ${escapeHtml(createdAt)}</span>
+                    <span class="paradigm-note">Last used ${escapeHtml(lastUsedAt)}</span>
                 </div>
-                <button type="button" class="paradigm-icon-btn is-danger paradigm-icon-action-btn" data-action="delete-trusted-browser" data-browser-id="${escapeHtml(browserId)}" aria-label="${escapeHtml(`Remove ${label}`)}">
-                    ${window.icon('trash', { size: 16 })}
+                <button type="button" class="paradigm-btn paradigm-btn--pill is-danger" data-action="delete-trusted-browser" data-browser-id="${escapeHtml(browserId)}" aria-label="${escapeHtml(`Remove ${label}`)}">
+                    ${window.icon('trash', { size: 14 })}<span>Delete</span>
                 </button>
+                ${isCurrent ? `<form class="paradigm-inline-editor" data-trusted-browser-rename data-browser-id="${escapeHtml(browserId)}" hidden>
+                    <input type="text" class="paradigm-input paradigm-compact-input paradigm-row-fill" name="label" aria-label="Browser name" value="${escapeHtml(label)}" maxlength="80" required>
+                    <span class="paradigm-edit-actions">
+                        <button type="button" class="paradigm-edit-action paradigm-edit-action--cancel" data-action="cancel-rename-trusted-browser" data-browser-id="${escapeHtml(browserId)}">Cancel</button>
+                        <button type="submit" class="paradigm-edit-action paradigm-edit-action--confirm">Confirm</button>
+                    </span>
+                </form>` : ''}
             </div>
         `;
     }).join('');
     if (typeof window.hydrateIcons === 'function') {
         window.hydrateIcons(trustedBrowsersList);
+    }
+}
+
+async function renameTrustedBrowser(form) {
+    const browserId = form.dataset.browserId;
+    const localTrusted = readLocalTrustedBrowser();
+    const input = form.elements.namedItem('label');
+    const label = input.value.trim();
+    showTrustedBrowsersError('');
+    showTrustedBrowsersSuccess('');
+    if (!localTrusted?.token || localTrusted.id !== browserId) {
+        showTrustedBrowsersError('Current trusted browser not recognized.');
+        return;
+    }
+    if (!label) {
+        showTrustedBrowsersError('Enter a browser name.');
+        return;
+    }
+    const controls = form.querySelectorAll('input, button');
+    controls.forEach((control) => { control.disabled = true; });
+    try {
+        const response = await fetch(`${API_BASE}/family-auth/trusted-browsers/${encodeURIComponent(browserId)}`, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ label, trustedBrowserToken: localTrusted.token }),
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+        const savedLabel = payload.trustedBrowser.label;
+        try {
+            const latest = readLocalTrustedBrowser();
+            if (latest?.id === browserId && latest.token === localTrusted.token) {
+                window.localStorage.setItem(TRUSTED_PARENT_BROWSER_STORAGE_KEY, JSON.stringify({
+                    ...latest, label: savedLabel,
+                }));
+            }
+        } catch (_) { /* The name is already saved on the server. */ }
+        const row = form.closest('.trusted-browser-card');
+        row.querySelector('.trusted-browser-name').textContent = savedLabel;
+        row.querySelector('[data-action="delete-trusted-browser"]').setAttribute('aria-label', `Remove ${savedLabel}`);
+        input.value = savedLabel;
+        input.defaultValue = savedLabel;
+        form.hidden = true;
+        showTrustedBrowsersSuccess('Browser name saved.');
+    } catch (error) {
+        showTrustedBrowsersError(error.message || 'Failed to rename browser.');
+    } finally {
+        controls.forEach((control) => { control.disabled = false; });
     }
 }
 
@@ -740,7 +817,7 @@ async function handleRebuildDatabases() {
         showError(error.message || 'Rebuild failed.');
     } finally {
         rebuildDbBtn.disabled = false;
-        if (label) label.textContent = originalText || 'Rebuild Databases';
+        if (label) label.textContent = originalText || 'Rebuild DB';
     }
 }
 
@@ -784,83 +861,79 @@ function formatBytes(bytes) {
     return `${(value / (1024 * 1024 * 1024)).toFixed(2)} GB`;
 }
 
+function familyStorageBytes(family) {
+    const total = Number(family.familyStorageTotalBytes);
+    return Number.isFinite(total)
+        ? total
+        : (Number(family.kidDbTotalBytes) || 0) + (Number(family.audioTotalBytes) || 0);
+}
+
 function renderFamilyAccounts(families, sharedStorage) {
-    if (!familyAccountsList || !familyAccountsEmpty) {
-        return;
-    }
+    if (!familyAccountsList || !familyAccountsEmpty) return;
+    const accounts = Array.isArray(families) ? families : [];
     if (familyStorageSummary) {
-        if (!sharedStorage) {
-            familyStorageSummary.textContent = '';
-            familyStorageSummary.classList.add('hidden');
+        familyStorageSummary.classList.toggle('hidden', !sharedStorage);
+        if (sharedStorage) {
+            const sharedDbBytes = Number(sharedStorage.sharedDeckDbBytes) || 0;
+            const sharedAudioCount = Number(sharedStorage.sharedWritingAudioFileCount) || 0;
+            const sharedAudioBytes = Number(sharedStorage.sharedWritingAudioTotalBytes) || 0;
+            const sharedBytes = sharedDbBytes + sharedAudioBytes;
+            const totalBytes = sharedBytes + accounts.reduce((sum, family) => sum + familyStorageBytes(family), 0);
+            familyStorageSummary.innerHTML = `
+                <div class="paradigm-metric-card">
+                    <span class="paradigm-note">Total storage</span>
+                    <strong class="paradigm-metric-value">${formatBytes(totalBytes)}</strong>
+                    <span class="paradigm-note paradigm-row-title">${icon('users', { size: 12 })}<span>${accounts.length} families + shared files</span></span>
+                </div>
+                <div class="paradigm-metric-card">
+                    <span class="paradigm-note">Shared files</span>
+                    <strong class="paradigm-metric-value">${formatBytes(sharedBytes)}</strong>
+                    <span class="paradigm-note paradigm-row-title">${icon('book-open', { size: 12 })}<span>Deck library · ${formatBytes(sharedDbBytes)}</span></span>
+                    <span class="paradigm-note paradigm-row-title">${icon('headphones', { size: 12 })}<span>Audio · ${formatBytes(sharedAudioBytes)} · ${sharedAudioCount} files</span></span>
+                </div>`;
         } else {
-            const sharedDbBytes = Number.isFinite(Number(sharedStorage.sharedDeckDbBytes))
-                ? Number(sharedStorage.sharedDeckDbBytes)
-                : 0;
-            const sharedAudioCount = Number.isInteger(Number(sharedStorage.sharedWritingAudioFileCount))
-                ? Number(sharedStorage.sharedWritingAudioFileCount)
-                : 0;
-            const sharedAudioBytes = Number.isFinite(Number(sharedStorage.sharedWritingAudioTotalBytes))
-                ? Number(sharedStorage.sharedWritingAudioTotalBytes)
-                : 0;
-            familyStorageSummary.textContent = `Shared files: shared_decks.duckdb ${formatBytes(sharedDbBytes)}; shared writing audio ${sharedAudioCount} file(s), ${formatBytes(sharedAudioBytes)}.`;
-            familyStorageSummary.classList.remove('hidden');
+            familyStorageSummary.replaceChildren();
         }
     }
-    if (!Array.isArray(families) || families.length === 0) {
-        familyAccountsList.innerHTML = '';
-        familyAccountsEmpty.classList.remove('hidden');
-        return;
-    }
-    familyAccountsEmpty.classList.add('hidden');
-    familyAccountsList.innerHTML = families.map((family) => {
+    familyAccountsEmpty.classList.toggle('hidden', accounts.length > 0);
+    familyAccountsList.innerHTML = accounts.map((family) => {
         const familyId = String(family.id || '');
         const username = String(family.username || '');
-        const badgeParts = [];
-        if (family.superFamily) {
-            badgeParts.push('super');
-        }
-        if (family.isCurrent) {
-            badgeParts.push('current');
-        }
-        const badgeText = badgeParts.length > 0 ? ` (${badgeParts.join(', ')})` : '';
-        const kidDbFileCount = Number.isInteger(Number(family.kidDbFileCount)) ? Number(family.kidDbFileCount) : 0;
-        const kidDbTotalBytes = Number.isFinite(Number(family.kidDbTotalBytes)) ? Number(family.kidDbTotalBytes) : 0;
-        const audioFileCount = Number.isInteger(Number(family.audioFileCount)) ? Number(family.audioFileCount) : 0;
-        const audioTotalBytes = Number.isFinite(Number(family.audioTotalBytes)) ? Number(family.audioTotalBytes) : 0;
-        const familyStorageTotalBytes = Number.isFinite(Number(family.familyStorageTotalBytes))
-            ? Number(family.familyStorageTotalBytes)
-            : (kidDbTotalBytes + audioTotalBytes);
-        const kidDbLine = `Kid DB: ${kidDbFileCount} file(s), ${formatBytes(kidDbTotalBytes)}`;
-        const audioLine = `Audio: ${audioFileCount} file(s), ${formatBytes(audioTotalBytes)}`;
+        const flags = [family.superFamily ? 'Super' : '', family.isCurrent ? 'Current' : ''].filter(Boolean);
+        const kidDbFileCount = Number(family.kidDbFileCount) || 0;
+        const kidDbTotalBytes = Number(family.kidDbTotalBytes) || 0;
+        const audioFileCount = Number(family.audioFileCount) || 0;
+        const audioTotalBytes = Number(family.audioTotalBytes) || 0;
         const lastActiveRaw = String(family.lastActive || '').trim();
-        const lastActiveLine = lastActiveRaw
-            ? `Last active: ${new Date(lastActiveRaw).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })} ${new Date(lastActiveRaw).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}`
-            : 'Last active: unknown';
-        const canDelete = Boolean(family.canDelete);
-        const deleteButton = canDelete
-            ? `<button type="button" class="paradigm-icon-btn is-danger paradigm-icon-action-btn" data-action="delete-family" data-family-id="${escapeHtml(familyId)}" data-family-username="${escapeHtml(username)}" aria-label="${escapeHtml(`Delete ${username || familyId}`)}">${icon('trash', { size: 16 })}</button>`
-            : '<span class="family-account-protected">Protected</span>';
-        const flagsHtml = badgeText
-            ? `<span class="family-account-card-flags">${escapeHtml(badgeText)}</span>`
+        const lastActiveAgo = lastActiveRaw
+            ? window.PracticeManageCommon.formatLastSeenDays(lastActiveRaw)
+            : 'Unknown';
+        const lastActive = lastActiveRaw
+            ? `${new Date(lastActiveRaw).toLocaleString(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })} · ${lastActiveAgo}`
+            : 'Unknown';
+        const deleteButton = family.canDelete
+            ? `<button type="button" class="paradigm-btn paradigm-btn--pill is-danger" data-action="delete-family" data-family-id="${escapeHtml(familyId)}" data-family-username="${escapeHtml(username)}" aria-label="${escapeHtml(`Delete ${username || familyId}`)}">${icon('trash', { size: 14 })}<span>Delete</span></button>`
             : '';
         return `
-            <div class="family-account-card">
-                <div class="family-account-card-top">
-                    <div>
-                        <div class="family-account-card-title">
-                            <strong>${escapeHtml(username)}</strong> <code>#${escapeHtml(familyId)}</code>${flagsHtml ? ` ${flagsHtml}` : ''}
-                        </div>
-                        <div class="family-account-card-lines">
-                            <div class="settings-note">Family total storage: ${formatBytes(familyStorageTotalBytes)}</div>
-                            <div class="settings-note">${kidDbLine}</div>
-                            <div class="settings-note">${audioLine}</div>
-                            <div class="settings-note">${lastActiveLine}</div>
-                        </div>
+            <div class="paradigm-list-row">
+                <details class="paradigm-disclosure paradigm-row-fill">
+                    <summary class="paradigm-row-actions">
+                        <span class="paradigm-disclosure-chevron" aria-hidden="true">&gt;</span>
+                        <span class="paradigm-row-label">${escapeHtml(username)}</span>
+                        <span class="paradigm-note">#${escapeHtml(familyId)}${flags.length ? ` · ${flags.join(' · ')}` : ''}</span>
+                        <span class="paradigm-row-title paradigm-row-end">
+                            <strong class="paradigm-metric-total">${formatBytes(familyStorageBytes(family))}</strong>
+                            <span class="paradigm-note">· ${escapeHtml(lastActiveAgo)}</span>
+                        </span>
+                    </summary>
+                    <div class="paradigm-stack paradigm-note">
+                        <span class="paradigm-row-title">${icon('database', { size: 12 })}<span>Databases · ${formatBytes(kidDbTotalBytes)} · ${kidDbFileCount} files</span></span>
+                        <span class="paradigm-row-title">${icon('headphones', { size: 12 })}<span>Audio · ${formatBytes(audioTotalBytes)} · ${audioFileCount} files</span></span>
+                        <span class="paradigm-row-title">${icon('history', { size: 12 })}<span>Last active · ${escapeHtml(lastActive)}</span></span>
+                        ${deleteButton ? `<div class="paradigm-row-actions">${deleteButton}</div>` : ''}
                     </div>
-                    <div class="family-account-card-action">${deleteButton}</div>
-                </div>
-            </div>
-        `;
+                </details>
+            </div>`;
     }).join('');
 }
 
@@ -933,23 +1006,24 @@ function renderKidsManage(kids) {
         const tone = avatarToneIndex(kidId || name);
         const preview = kidAvatarPreviews.get(kidId) || String(kid.avatarUrl || '').trim();
         const avatarInner = preview
-            ? `<img src="${escapeHtml(preview)}" alt="" class="kids-manage-avatar-img">`
+            ? `<img src="${escapeHtml(preview)}" alt="" class="paradigm-avatar-image">`
             : escapeHtml(avatarInitial(name));
-        const avatarVariant = preview ? 'kids-manage-avatar--photo' : `kid-initial-avatar--tone-${tone}`;
+        const avatarVariant = preview ? 'kid-initial-avatar--photo' : `kid-initial-avatar--tone-${tone}`;
         return `
-            <div class="kids-manage-row" data-kid-id="${escapeHtml(kidId)}">
-                <span class="kids-manage-avatar kid-initial-avatar ${avatarVariant}" data-kid-avatar>${avatarInner}</span>
-                <span class="kids-manage-name">${escapeHtml(name)}</span>
-                ${kid.offlineMode ? `<span class="paradigm-pill kids-manage-offline-pill">${icon('cloud-off', { size: 14 })} Offline</span>` : ''}
-                <div class="kids-manage-row-action">
-                    <button type="button" class="paradigm-icon-btn paradigm-icon-action-btn" data-action="prepare-offline" aria-label="${escapeHtml(`Offline practice for ${name}`)}" title="${kid.offlineMode ? 'Manage offline package' : 'Offline practice'}">${icon('cloud-off', { size: 16 })}</button>
-                    <button type="button" class="paradigm-icon-btn paradigm-icon-action-btn" data-action="set-avatar" aria-label="${escapeHtml(`Set photo for ${name}`)}">${icon('image', { size: 16 })}</button>
-                    <button type="button" class="paradigm-icon-btn is-danger paradigm-icon-action-btn" data-action="ask-delete-kid" aria-label="${escapeHtml(`Remove ${name}`)}">${icon('trash', { size: 16 })}</button>
+            <div class="kids-manage-row paradigm-list-row" data-kid-id="${escapeHtml(kidId)}">
+                <button type="button" class="paradigm-text-icon-btn" data-action="set-avatar" aria-label="${escapeHtml(`Set photo for ${name}`)}" title="Edit photo">
+                    <span class="kid-initial-avatar ${avatarVariant}" data-kid-avatar>${avatarInner}</span>
+                </button>
+                <span class="kids-manage-name paradigm-row-label">${escapeHtml(name)}</span>
+                ${kid.offlineMode ? '<span class="paradigm-pill paradigm-pill--success">Offline</span>' : ''}
+                <div class="kids-manage-row-action paradigm-row-action-group paradigm-row-end">
+                    <button type="button" class="paradigm-btn paradigm-btn--pill" data-action="prepare-offline" aria-label="${escapeHtml(`Offline practice for ${name}`)}" title="${kid.offlineMode ? 'Manage offline package' : 'Offline practice'}">${icon('cloud-off', { size: 14 })}<span>Offline</span></button>
+                    <button type="button" class="paradigm-btn paradigm-btn--pill is-danger" data-action="ask-delete-kid" aria-label="${escapeHtml(`Remove ${name}`)}">${icon('trash', { size: 14 })}<span>Delete</span></button>
                 </div>
-                <form class="kids-manage-confirm" data-action="confirm-delete-form">
-                    <input type="password" class="paradigm-input kids-manage-input kids-manage-pw" placeholder="Password" autocomplete="current-password">
-                    <button type="button" class="paradigm-decision-btn paradigm-decision-btn--cancel" data-action="cancel-delete-kid" aria-label="Cancel delete" title="Cancel">${icon('x', { size: 18, strokeWidth: 2.7 })}</button>
-                    <button type="submit" class="paradigm-decision-btn paradigm-decision-btn--confirm" data-action="confirm-delete-kid" aria-label="${escapeHtml(`Confirm deleting ${name}`)}" title="Confirm">${icon('check', { size: 18, strokeWidth: 2.7 })}</button>
+                <form class="kids-manage-confirm paradigm-inline-editor" hidden data-action="confirm-delete-form">
+                    <input type="password" class="paradigm-input paradigm-row-fill kids-manage-pw" placeholder="Password" autocomplete="current-password">
+                    <button type="button" class="paradigm-edit-action paradigm-edit-action--cancel" data-action="cancel-delete-kid">Cancel</button>
+                    <button type="submit" class="paradigm-edit-action paradigm-edit-action--confirm paradigm-edit-action--danger" data-action="confirm-delete-kid">Delete</button>
                 </form>
             </div>
         `;
@@ -981,8 +1055,8 @@ function applyAvatarPreview(row, dataUrl) {
             holder.classList.remove(cls);
         }
     });
-    holder.classList.add('kids-manage-avatar--photo');
-    holder.innerHTML = `<img src="${escapeHtml(dataUrl)}" alt="" class="kids-manage-avatar-img">`;
+    holder.classList.add('kid-initial-avatar--photo');
+    holder.innerHTML = `<img src="${escapeHtml(dataUrl)}" alt="" class="paradigm-avatar-image">`;
 }
 
 function openAvatarEditorForRow(row) {
@@ -1023,6 +1097,8 @@ function openKidDeleteConfirm(row) {
         }
     });
     row.classList.add('is-confirming');
+    row.querySelector('.kids-manage-row-action').hidden = true;
+    row.querySelector('.kids-manage-confirm').hidden = false;
     const pw = row.querySelector('.kids-manage-pw');
     if (pw) {
         pw.value = '';
@@ -1035,6 +1111,8 @@ function closeKidDeleteConfirm(row) {
         return;
     }
     row.classList.remove('is-confirming');
+    row.querySelector('.kids-manage-row-action').hidden = false;
+    row.querySelector('.kids-manage-confirm').hidden = true;
     const pw = row.querySelector('.kids-manage-pw');
     if (pw) {
         pw.value = '';

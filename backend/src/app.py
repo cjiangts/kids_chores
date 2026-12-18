@@ -368,6 +368,25 @@ def create_app():
         browsers = metadata.list_trusted_browsers(str(session.get('family_id') or ''))
         return {'trustedBrowsers': browsers}, 200
 
+    @app.route('/api/family-auth/trusted-browsers/<browser_id>', methods=['PATCH'])
+    def family_auth_rename_trusted_browser(browser_id):
+        auth_err = require_family_auth()
+        if auth_err:
+            return auth_err
+        payload = request.get_json(silent=True) or {}
+        label = payload.get('label')
+        if not isinstance(label, str) or not 1 <= len(label.strip()) <= 80:
+            return {'error': 'Browser name must be between 1 and 80 characters'}, 400
+        token = str(payload.get('trustedBrowserToken') or '').strip()
+        if not token:
+            return {'error': 'Current trusted browser is required'}, 403
+        trusted = metadata.rename_trusted_browser(
+            str(session.get('family_id') or ''), browser_id, token, label.strip(),
+        )
+        if not trusted:
+            return {'error': 'Current trusted browser not recognized'}, 403
+        return {'trustedBrowser': trusted}, 200
+
     @app.route('/api/family-auth/trusted-browsers/<browser_id>', methods=['DELETE'])
     def family_auth_delete_trusted_browser(browser_id):
         auth_err = require_family_auth()

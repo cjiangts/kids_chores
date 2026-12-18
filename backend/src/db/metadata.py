@@ -481,6 +481,27 @@ def verify_trusted_browser(family_id: str, token: str) -> Optional[Dict]:
     return _mutate_metadata(_op)
 
 
+def rename_trusted_browser(family_id: str, browser_id: str, token: str, label: str) -> Optional[Dict]:
+    token_hash = _hash_trusted_browser_token(token)
+
+    def _op(data: Dict):
+        families = data.get('families', [])
+        for i, family in enumerate(families):
+            if str(family.get('id')) != family_id:
+                continue
+            entries = _normalize_trusted_browsers(family.get('trustedBrowsers'))
+            for j, entry in enumerate(entries):
+                if entry['id'] != browser_id or not secrets.compare_digest(entry['tokenHash'], token_hash):
+                    continue
+                entries[j] = {**entry, 'label': label}
+                families[i] = {**family, 'trustedBrowsers': entries}
+                data['families'] = families
+                return _public_trusted_browser_entry(entries[j])
+        return None
+
+    return _mutate_metadata(_op)
+
+
 def delete_trusted_browser(family_id: str, browser_id: str) -> bool:
     """Delete one trusted browser entry for a family."""
     family_id = str(family_id or '').strip()

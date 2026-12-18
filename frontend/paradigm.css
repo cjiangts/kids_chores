@@ -896,6 +896,189 @@ h2.paradigm-panel-title,
     flex: 0 0 var(--paradigm-panel-title-icon-size);
 }
 
+/* Shared list rows, inline editors, and supporting text. */
+.paradigm-disclosure > summary {
+    list-style: none;
+    cursor: pointer;
+}
+
+.paradigm-disclosure > summary::-webkit-details-marker {
+    display: none;
+}
+
+.paradigm-disclosure-chevron {
+    color: var(--p-accent);
+    flex: 0 0 auto;
+}
+
+.paradigm-disclosure[open] > summary .paradigm-disclosure-chevron {
+    transform: rotate(90deg);
+}
+
+.paradigm-disclosure > .paradigm-stack {
+    margin-top: 0.5rem;
+}
+
+.paradigm-metric-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.6rem;
+}
+
+.paradigm-metric-card {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+    padding: 0.8rem;
+    border-radius: 12px;
+    background: #f3f1ff;
+}
+
+.paradigm-metric-value {
+    color: var(--p-accent);
+    overflow-wrap: anywhere;
+}
+
+.paradigm-metric-total {
+    color: var(--p-accent);
+    white-space: nowrap;
+}
+
+.paradigm-list-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.7rem;
+    padding: 0.55rem 0;
+    border-bottom: 1px solid var(--p-border);
+}
+
+.paradigm-list-row:last-child {
+    border-bottom: 0;
+}
+
+.paradigm-list-row--with-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.paradigm-list-row--with-meta > .paradigm-inline-editor {
+    grid-column: 1 / -1;
+}
+
+.paradigm-row-title,
+.paradigm-row-actions,
+.paradigm-inline-editor {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    min-width: 0;
+}
+
+.paradigm-row-actions,
+.paradigm-inline-editor {
+    flex-wrap: wrap;
+}
+
+.paradigm-inline-editor {
+    flex: 1 0 100%;
+}
+
+.paradigm-row-fill {
+    flex: 1 1 140px;
+    min-width: 0;
+    width: auto;
+}
+
+.paradigm-row-end {
+    margin-left: auto;
+}
+
+.paradigm-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.paradigm-row-label {
+    color: var(--paradigm-list-item-name-color);
+    font-size: var(--paradigm-list-item-name-font-size);
+    font-weight: var(--paradigm-list-item-name-font-weight);
+    line-height: var(--paradigm-list-item-name-line-height);
+    overflow-wrap: anywhere;
+    min-width: 0;
+}
+
+.paradigm-note {
+    color: var(--paradigm-list-item-sub-color);
+    font-size: var(--paradigm-list-item-sub-font-size);
+    font-weight: var(--paradigm-list-item-sub-font-weight);
+    line-height: var(--paradigm-list-item-sub-line-height);
+    overflow-wrap: anywhere;
+}
+
+.paradigm-text-icon-btn {
+    appearance: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    flex: 0 0 auto;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--p-accent);
+    cursor: pointer;
+}
+
+.paradigm-text-icon-btn:focus-visible {
+    outline: 2px solid var(--p-accent);
+    outline-offset: 3px;
+}
+
+.paradigm-row-title > .paradigm-text-icon-btn {
+    flex: 0 1 auto;
+    min-width: 0;
+    text-align: left;
+}
+
+.paradigm-row-title > .icon,
+.paradigm-text-icon-btn > svg {
+    flex-shrink: 0;
+}
+
+.paradigm-status-dot {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #2f9e44;
+    box-shadow: 0 0 0 3px rgba(47, 158, 68, 0.18);
+}
+
+.paradigm-avatar-image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+}
+
+.paradigm-feedback {
+    padding: 0.6rem;
+    border-radius: var(--paradigm-control-radius);
+    font-size: var(--paradigm-row-text-font-size);
+}
+
+.paradigm-feedback--success {
+    background: #e4f5ec;
+    color: #267c58;
+}
+
+:is(.paradigm-inline-editor, .paradigm-row-action-group)[hidden] {
+    display: none;
+}
+
 /* Compact form + choice rows: shared settings-page density. */
 .paradigm-form-grid {
     display: grid;
@@ -1098,13 +1281,18 @@ fieldset.paradigm-form-field {
     }
 }
 
+.paradigm-panel-meta,
+.paradigm-metric-value,
+.paradigm-metric-total {
+    font-size: 0.78rem;
+    font-weight: 620;
+    line-height: 1.12;
+}
+
 .paradigm-panel-meta {
     margin-left: auto;
     color: inherit;
-    font-size: 0.78rem;
-    font-weight: 620;
     letter-spacing: 0;
-    line-height: 1.12;
     text-transform: none;
     white-space: nowrap;
     height: 22px;
@@ -1457,6 +1645,13 @@ input.paradigm-compact-stepper-value::-webkit-outer-spin-button {
     font-weight: var(--p-pill-font-weight);
     line-height: 1;
     white-space: nowrap;
+}
+
+.paradigm-pill--success {
+    padding: 0 0.6rem;
+    border-radius: 999px;
+    background: #eaf8ef;
+    color: #1d7d52;
 }
 
 .point-rule-delta {
