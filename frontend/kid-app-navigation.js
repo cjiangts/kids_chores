@@ -1,5 +1,4 @@
 (function initKidAppNavigation(window, document) {
-    const API_BASE = `${window.location.origin}/api`;
     const LAST_VIEWED_KID_STORAGE_KEY = 'parent_admin_last_kid_id_v1';
     const CURRENT_USER_MODE_STORAGE_KEY = 'family_current_user_mode_v1';
     const CURRENT_USER_NAME_STORAGE_KEY = 'family_current_user_name_v1';
@@ -34,7 +33,6 @@
     // each render briefly removes every balance before its request completes.
     const kidAvatarPointBalances = new Map();
     const freshKidAvatarBalances = new Set();
-    const pendingKidAvatarBalances = new Map();
 
     function readKidIdFromUrl() {
         try {
@@ -217,27 +215,6 @@
         return String(kid?.name || '').trim() || '...';
     }
 
-    function normalizeRewardBucketTotals(value) {
-        const source = value && typeof value === 'object' ? value : {};
-        const result = {};
-        Object.entries(source).forEach(([bucket, entry]) => {
-            const normalized = String(bucket || '').trim().toLowerCase();
-            if (!normalized) return;
-            result[normalized] = Number.parseInt(entry?.totalPoints ?? entry ?? 0, 10) || 0;
-        });
-        return result;
-    }
-
-    function currentBalanceFromPointData(data) {
-        const rewardTotals = normalizeRewardBucketTotals(data?.rewardBucketTotals);
-        const firstRewardBucket = Object.keys(rewardTotals)[0];
-        if (firstRewardBucket) return rewardTotals[firstRewardBucket];
-        if (data && Object.prototype.hasOwnProperty.call(data, 'totalPoints')) {
-            return Number.parseInt(data.totalPoints, 10) || 0;
-        }
-        return null;
-    }
-
     function formatPoints(value) {
         return `${Number.parseInt(value, 10) || 0} pts`;
     }
@@ -249,6 +226,7 @@
         kidAvatarPointBalances.set(id, balance);
         freshKidAvatarBalances.add(id);
         window.FamilyKidsCache?.writeBalance(id, balance);
+        window.FamilyUserSwitcher?.updateKidPoints(id, balance);
         document.querySelectorAll(`[data-kid-avatar-points="${escapeCssIdent(id)}"]`).forEach((target) => {
             target.textContent = formatPoints(balance);
             target.hidden = false;
@@ -260,25 +238,11 @@
     }
 
     function cacheKidAvatarPointData(kidId, pointData) {
-        const balance = currentBalanceFromPointData(pointData);
-        if (balance !== null) cacheKidAvatarPointBalance(kidId, balance);
-    }
-
-    async function fetchKidPointBalance(kidId) {
-        const normalizedKidId = String(kidId || '').trim();
-        if (!normalizedKidId) return null;
-        if (pendingKidAvatarBalances.has(normalizedKidId)) return pendingKidAvatarBalances.get(normalizedKidId);
-        const request = (async () => {
-            const response = await fetch(`${API_BASE}/kids/${encodeURIComponent(normalizedKidId)}/points?limit=1`, {
-                headers: { Accept: 'application/json' },
-            });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
-            return currentBalanceFromPointData(data);
-        })();
-        pendingKidAvatarBalances.set(normalizedKidId, request);
-        try { return await request; }
-        finally { if (pendingKidAvatarBalances.get(normalizedKidId) === request) pendingKidAvatarBalances.delete(normalizedKidId); }
+        const balance = window.KidPointBalance.fromPointData(pointData);
+        if (balance !== null) {
+            window.KidPointBalance.invalidate(kidId);
+            cacheKidAvatarPointBalance(kidId, balance);
+        }
     }
 
     async function refreshKidAvatarPointBalances(kidIds) {
@@ -287,8 +251,7 @@
             .filter(Boolean))];
         await Promise.all(ids.map(async (kidId) => {
             try {
-                pendingKidAvatarBalances.delete(kidId);
-                const balance = await fetchKidPointBalance(kidId);
+                const balance = await window.KidPointBalance.read(kidId, { refresh: true });
                 if (balance !== null) cacheKidAvatarPointBalance(kidId, balance);
             } catch (_) {
                 // The point operation succeeded already; keep its UI usable if
@@ -307,7 +270,7 @@
             // every child's balance each time that state re-renders.
             if (freshKidAvatarBalances.has(id)) return;
             try {
-                const balance = await fetchKidPointBalance(id);
+                const balance = await window.KidPointBalance.read(id);
                 if (kidAvatarPointsRequestId !== requestId || balance === null || freshKidAvatarBalances.has(id)) return;
                 const target = container.querySelector(`[data-kid-avatar-points="${escapeCssIdent(id)}"]`);
                 if (!target) return;
@@ -385,7 +348,7 @@
         if (mode !== 'kid' || window.OfflinePracticeClient?.active) return;
         const kidId = String(state.kidId || '').trim();
         if (!kidId || freshKidAvatarBalances.has(kidId)) return;
-        fetchKidPointBalance(kidId)
+        window.KidPointBalance.read(kidId)
             .then((balance) => { if (balance !== null && nav.isConnected && !freshKidAvatarBalances.has(kidId)) cacheKidAvatarPointBalance(kidId, balance); })
             .catch(() => { /* Keep the switcher available even if points cannot load. */ });
     }

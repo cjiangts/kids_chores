@@ -1,6 +1,5 @@
 (function initFamilyUserSwitcher(window, document) {
     const DEFAULT_HREF = '/family-home.html';
-    const API_BASE = `${window.location.origin}/api`;
     const LAST_VIEWED_KID_STORAGE_KEY = 'parent_admin_last_kid_id_v1';
     const CURRENT_USER_MODE_STORAGE_KEY = 'family_current_user_mode_v1';
     const CURRENT_USER_NAME_STORAGE_KEY = 'family_current_user_name_v1';
@@ -55,27 +54,6 @@
         return readKidIdFromUrl() || readSession(LAST_VIEWED_KID_STORAGE_KEY);
     }
 
-    function normalizeRewardBucketTotals(value) {
-        const source = value && typeof value === 'object' ? value : {};
-        const result = {};
-        Object.entries(source).forEach(([bucket, entry]) => {
-            const normalized = String(bucket || '').trim().toLowerCase();
-            if (!normalized) return;
-            result[normalized] = Number.parseInt(entry?.totalPoints ?? entry ?? 0, 10) || 0;
-        });
-        return result;
-    }
-
-    function currentBalanceFromPointData(data) {
-        const rewardTotals = normalizeRewardBucketTotals(data?.rewardBucketTotals);
-        const firstRewardBucket = Object.keys(rewardTotals)[0];
-        if (firstRewardBucket) return rewardTotals[firstRewardBucket];
-        if (data && Object.prototype.hasOwnProperty.call(data, 'totalPoints')) {
-            return Number.parseInt(data.totalPoints, 10) || 0;
-        }
-        return null;
-    }
-
     function formatPoints(value) {
         return `${Number.parseInt(value, 10) || 0} pts`;
     }
@@ -111,6 +89,7 @@
         const avatarUrl = String(options.avatarUrl || '').trim();
         const title = String(options.title || `Switch user from ${name}`);
         const extraClass = String(options.className || '').trim();
+        container.dataset.familyUserTitle = title;
         const pointsHtml = options.showPoints && !window.OfflinePracticeClient?.active
             ? '<span class="family-user-switcher__points" data-family-user-points hidden></span>'
             : '';
@@ -122,30 +101,32 @@
         `;
     }
 
+    function updateKidPoints(kidId, balance) {
+        document.querySelectorAll('[data-family-user-points]').forEach((target) => {
+            const container = target.closest('[data-family-user-switcher]');
+            if (container?.dataset.familyUserPointsKidId !== String(kidId)) return;
+            target.textContent = ` · ${formatPoints(balance)}`;
+            target.hidden = false;
+            const link = container.querySelector('.family-user-switcher');
+            if (link) {
+                const title = `${container.dataset.familyUserTitle || ''} · ${formatPoints(balance)}`.trim();
+                link.setAttribute('title', title);
+                link.setAttribute('aria-label', title);
+            }
+        });
+    }
+
     async function loadKidPoints(container, kidId) {
         const normalizedKidId = String(kidId || '').trim();
         const target = container?.querySelector?.('[data-family-user-points]');
         if (!target || !normalizedKidId) return;
         container.dataset.familyUserPointsKidId = normalizedKidId;
         try {
-            const response = await fetch(`${API_BASE}/kids/${encodeURIComponent(normalizedKidId)}/points?limit=1`, {
-                headers: { Accept: 'application/json' },
-            });
-            const data = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
-            if (container.dataset.familyUserPointsKidId !== normalizedKidId) return;
-            const balance = currentBalanceFromPointData(data);
-            if (balance === null) return;
-            target.textContent = ` · ${formatPoints(balance)}`;
-            target.hidden = false;
-            const link = container.querySelector('.family-user-switcher');
-            if (link) {
-                const title = `${link.getAttribute('title') || ''} · ${formatPoints(balance)}`.trim();
-                link.setAttribute('title', title);
-                link.setAttribute('aria-label', title);
-            }
-        } catch (error) {
-            target.hidden = true;
+            const balance = await window.KidPointBalance.read(normalizedKidId);
+            if (container.dataset.familyUserPointsKidId !== normalizedKidId || balance === null) return;
+            updateKidPoints(normalizedKidId, balance);
+        } catch (_) {
+            // Keep an already displayed balance if this refresh fails.
         }
     }
 
@@ -177,5 +158,5 @@
         boot();
     }
 
-    window.FamilyUserSwitcher = { render, renderAuto, boot, currentUser };
+    window.FamilyUserSwitcher = { render, renderAuto, boot, currentUser, updateKidPoints };
 })(window, document);

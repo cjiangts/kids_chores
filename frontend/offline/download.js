@@ -3,7 +3,7 @@
 window.OfflineDownload = (() => {
     const cacheName = (setup) => `offline-package-${setup.id}`;
     const homeAssets = ['/offline/home.html', '/offline/home.css', '/offline/home.js',
-        '/offline/store.js', '/offline/download.js', '/subject-icons.js', '/family-user-switcher.js'];
+        '/offline/store.js', '/offline/download.js', '/subject-icons.js', '/kid-point-balance.js', '/family-user-switcher.js'];
 
     async function within(promise, message) {
         let timer;
