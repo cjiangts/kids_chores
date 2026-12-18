@@ -5,9 +5,9 @@
  *   1. DOM refs + mode config + module state
  *   2. Mode chrome + super-family visibility + util helpers
  *   3. Load page + render stats + table
- *   4. Pagination + save bar + field-change diff tracking
- *   5. Save changes (bulk PATCH)
- *   6. Sort updated-th + CSV import (populate + preview)
+ *   4. Pagination + thumb feedback
+ *   5. CSV preview + save
+ *   6. Sort updated-th + CSV editor
  */
 
 // =====================================================================
@@ -48,14 +48,14 @@ const cfg = MODE_CONFIG[MODE];
 
 const searchInput = document.getElementById('searchInput');
 const filterVerifiedGroup = document.getElementById('filterVerifiedGroup');
-let filterVerifiedValue = 'verified';
+let filterVerifiedValue = 'all';
 const bankTableBody = document.getElementById('bankTableBody');
 const prevPageBtn = document.getElementById('prevPageBtn');
 const nextPageBtn = document.getElementById('nextPageBtn');
 const pageInfo = document.getElementById('pageInfo');
 const saveBar = document.getElementById('saveBar');
-const pendingCount = document.getElementById('pendingCount');
 const saveChangesBtn = document.getElementById('saveChangesBtn');
+const pendingCount = document.getElementById('pendingCount');
 const errorMessage = document.getElementById('errorMessage');
 const refreshUsedBtn = document.getElementById('refreshUsedBtn');
 const sortUpdatedTh = document.getElementById('sortUpdatedTh');
@@ -70,13 +70,14 @@ const valueColumnHeader = document.getElementById('valueColumnHeader');
 let currentPage = 1;
 const perPage = 50;
 let totalCount = 0;
-const pendingEdits = new Map(); // key -> { value, verified }
+const csvPreviewUpdates = new Map();
+let csvPreviewActive = false;
+let saveReturnCountdownTimer = null;
 let debounceTimer = null;
 let sortUpdated = ''; // '', 'asc', 'desc'
 let currentPageRows = [];
 let csvVisible = false;
 let isSuper = false;
-let saveReturnCountdownTimer = null;
 
 // =====================================================================
 // === 2. Mode chrome + super-family visibility + util helpers
@@ -98,7 +99,7 @@ function applyModeChrome() {
 
 function applySuperVisibility() {
     const adminActions = document.getElementById('bankAdminActions');
-    const superOnly = [refreshUsedBtn, csvToggleBtn, saveBar, adminActions];
+    const superOnly = [refreshUsedBtn, csvToggleBtn, adminActions];
     for (const el of superOnly) {
         if (el) el.style.display = isSuper ? '' : 'none';
     }
@@ -188,7 +189,7 @@ async function loadPage() {
     if (sortUpdated) params.set('sort', `updated_${sortUpdated}`);
 
     try {
-        const res = await fetch(`${API_BASE}/chinese-bank?${params}`);
+        const res = await fetch(`${API_BASE}/chinese-bank?${params}`, { cache: 'no-store' });
         if (!res.ok) {
             const err = await res.json().catch(() => ({}));
             if (res.status === 401) {
@@ -201,6 +202,9 @@ async function loadPage() {
         const data = await res.json();
         totalCount = data.total;
         currentPageRows = data.rows;
+        csvPreviewActive = false;
+        csvPreviewUpdates.clear();
+        updateCsvPreviewStatus();
         if (data.isSuper !== undefined) {
             isSuper = data.isSuper;
             applySuperVisibility();
@@ -215,12 +219,10 @@ async function loadPage() {
 }
 
 function renderStats(stats) {
-    const unverifiedCount = Math.max(0, (stats.used || 0) - (stats.verified || 0));
+    const unverifiedCount = Number(stats.usedUnverified) || 0;
     const btnTexts = {
         'unverified': `Used & Unverified (${unverifiedCount.toLocaleString()})`,
-        'used': `Used (${(stats.used || 0).toLocaleString()})`,
         'all': `All (${(stats.total || 0).toLocaleString()})`,
-        'verified': `Verified (${(stats.verified || 0).toLocaleString()})`,
         'thumbed': `👎 Thumbed (${(stats.thumbed || 0).toLocaleString()})`,
     };
     for (const [value, text] of Object.entries(btnTexts)) {
@@ -231,38 +233,27 @@ function renderStats(stats) {
 
 function renderTable(rows) {
     bankTableBody.innerHTML = rows.map((r) => {
-        const edited = pendingEdits.get(r.key);
-        const valueVal = edited ? edited.value : r.value;
-        const isVerified = edited ? edited.verified : r.verified;
-        const valueEdited = edited && edited.value !== r.value ? ' edited' : '';
+        const preview = csvPreviewUpdates.get(r.key);
+        const value = preview ? preview.value : r.value;
+        const verified = preview ? preview.verified : r.verified;
         const hasThumbs = r.thumbDown > 0;
         const thumbCellClasses = ['thumb-down-cell'];
         if (hasThumbs) thumbCellClasses.push('has-thumbs');
         if (hasThumbs && isSuper) thumbCellClasses.push('is-clickable');
-        const thumbCell = `<td class="${thumbCellClasses.join(' ')}"${hasThumbs && isSuper ? ' title="Click to dismiss"' : ''}>${hasThumbs ? r.thumbDown : ''}</td>`;
-        if (!isSuper) {
-            return `<tr>
-                <td class="char-cell ${isVerified ? 'verified' : 'unverified'}" style="cursor:default;">${escapeHtml(r.key)}</td>
-                <td class="value-cell">${escapeHtml(valueVal)}</td>
-                <td style="text-align:center;">${r.used ? icon('check', { size: 16 }) : ''}</td>
-                ${thumbCell}
-                <td class="updated-cell">${formatDate(r.lastUpdated)}</td>
-            </tr>`;
-        }
-        return `<tr data-key="${escapeHtml(r.key)}" data-original-verified="${r.verified}">
-            <td class="char-cell ${isVerified ? 'verified' : 'unverified'}" data-field="verified">${escapeHtml(r.key)}</td>
-            <td class="value-cell${valueEdited}">
-                <input type="text" value="${escapeHtml(valueVal)}" data-field="value" data-original="${escapeHtml(r.value)}" />
-            </td>
+        return `<tr data-key="${escapeHtml(r.key)}">
+            <td class="char-cell ${verified ? 'verified' : 'unverified'}">${escapeHtml(r.key)}</td>
+            <td class="value-cell${preview ? ' edited' : ''}">${isSuper && csvVisible && csvPreviewActive
+                ? `<input type="text" class="paradigm-input paradigm-compact-input" data-csv-preview-value aria-label="${escapeHtml(`${cfg.valueHeader} for ${r.key}`)}" value="${escapeHtml(value)}">`
+                : escapeHtml(value)}</td>
             <td style="text-align:center;">${r.used ? icon('check', { size: 16 }) : ''}</td>
-            ${thumbCell}
+            <td class="${thumbCellClasses.join(' ')}"${hasThumbs && isSuper ? ' title="Click to dismiss"' : ''}>${hasThumbs ? r.thumbDown : ''}</td>
             <td class="updated-cell">${formatDate(r.lastUpdated)}</td>
         </tr>`;
     }).join('');
 }
 
 // =====================================================================
-// === 4. Pagination + save bar + field-change diff tracking
+// === 4. Pagination + thumb feedback
 // =====================================================================
 
 function renderPagination() {
@@ -273,135 +264,109 @@ function renderPagination() {
     nextPageBtn.disabled = currentPage >= totalPages;
 }
 
-function updateSaveBar() {
-    if (pendingEdits.size > 0) {
-        saveBar.classList.remove('hidden');
-        pendingCount.textContent = `${pendingEdits.size} pending change${pendingEdits.size > 1 ? 's' : ''}`;
-    } else {
-        saveBar.classList.add('hidden');
-    }
+function updateCsvPreviewStatus() {
+    if (saveReturnCountdownTimer !== null) return;
+    const count = csvPreviewUpdates.size;
+    const hasEmptyValue = [...csvPreviewUpdates.values()].some((edit) => !edit.value.trim());
+    saveBar.classList.toggle('hidden', count === 0 || !isSuper);
+    saveChangesBtn.disabled = count === 0 || hasEmptyValue;
+    pendingCount.textContent = hasEmptyValue ? 'Values cannot be empty' : count ? `${count} pending change${count === 1 ? '' : 's'}` : '';
 }
 
-function handleFieldChange(tr, field, value) {
-    const key = tr.dataset.key;
-    const existing = pendingEdits.get(key) || {};
-    const valueInput = tr.querySelector('input[data-field="value"]');
-    const valueOriginal = valueInput.dataset.original;
-    const verifiedOriginal = tr.dataset.originalVerified === 'true';
-
-    if (field === 'verified') {
-        existing.verified = value;
-        if (existing.value === undefined) existing.value = valueInput.value;
-    } else {
-        existing.value = value;
-        if (existing.verified === undefined) {
-            existing.verified = tr.querySelector('td.char-cell').classList.contains('verified');
-        }
-        valueInput.closest('td').classList.toggle('edited', value !== valueOriginal);
-    }
-
-    if (existing.value === valueOriginal && existing.verified === verifiedOriginal) {
-        pendingEdits.delete(key);
-    } else {
-        pendingEdits.set(key, existing);
-    }
-    updateSaveBar();
+function resetCsvPreview() {
+    csvPreviewActive = false;
+    csvPreviewUpdates.clear();
+    updateCsvPreviewStatus();
+    renderTable(currentPageRows);
 }
-
-// =====================================================================
-// === 5. Save changes (bulk PATCH)
-// =====================================================================
 
 function returnToPreviousPageAfterSave() {
-    if (!saveChangesBtn || !saveBar || !pendingCount) return;
-    if (saveReturnCountdownTimer !== null) {
-        window.clearTimeout(saveReturnCountdownTimer);
-    }
     let seconds = 3;
+    saveBar.classList.remove('hidden');
+    saveChangesBtn.disabled = true;
+    saveChangesBtn.querySelector('.btn-label').textContent = 'Saved';
     const tick = () => {
-        saveBar.classList.remove('hidden');
         pendingCount.textContent = `Saved · Return to previous page in ${seconds}s`;
-        saveChangesBtn.disabled = true;
-        saveChangesBtn.textContent = 'Saved';
-        if (seconds <= 1) {
-            saveReturnCountdownTimer = window.setTimeout(() => {
+        saveReturnCountdownTimer = window.setTimeout(() => {
+            seconds -= 1;
+            if (seconds === 0) {
                 window.KidAppNavigation?.requestRefreshAfterHistoryReturn?.();
                 window.history.back();
-            }, 1000);
-            return;
-        }
-        seconds -= 1;
-        saveReturnCountdownTimer = window.setTimeout(tick, 1000);
+            } else {
+                tick();
+            }
+        }, 1000);
     };
     tick();
 }
 
-async function saveChanges() {
-    if (pendingEdits.size === 0) return;
-    let returningToPreviousPage = false;
+async function saveCsvChanges() {
+    if (!isSuper || csvPreviewUpdates.size === 0 || saveChangesBtn.disabled) return;
     showError('');
-    saveChangesBtn.disabled = true;
-    saveChangesBtn.textContent = 'Saving...';
-
-    const updates = [];
-    for (const [key, edit] of pendingEdits) {
-        updates.push({ key, value: edit.value, verified: edit.verified });
-    }
-
+    const controls = [csvEditor, csvPreviewBtn, saveChangesBtn, csvClearBtn, csvCopyClearBtn, csvToggleBtn,
+        ...bankTableBody.querySelectorAll('[data-csv-preview-value]')];
+    controls.forEach((control) => { control.disabled = true; });
+    let returningToPreviousPage = false;
+    saveChangesBtn.querySelector('.btn-label').textContent = 'Saving…';
     try {
-        const res = await fetch(`${API_BASE}/chinese-bank`, {
+        const updates = [...csvPreviewUpdates].map(([key, edit]) => ({ key, ...edit }));
+        const response = await fetch(`${API_BASE}/chinese-bank`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ mode: MODE, updates }),
         });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-            showError(data.error || 'Failed to save');
-            return;
-        }
-        const pushed = Array.isArray(data.pushed) ? data.pushed : [];
-        const pushErrors = Array.isArray(data.pushErrors) ? data.pushErrors : [];
-        if (pushed.length > 0 || pushErrors.length > 0) {
-            alert(buildPushSummary('Saved and pushed verified changes.', data, 'pushed'));
-        }
-        pendingEdits.clear();
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(data.error || 'Failed to save CSV changes');
+        csvPreviewUpdates.clear();
         await loadPage();
+        if (data.pushErrors?.length) {
+            alert(buildPushSummary('Saved with sync errors.', data, 'pushed'));
+        }
         returnToPreviousPageAfterSave();
         returningToPreviousPage = true;
-    } catch (err) {
-        showError(err.message || 'Failed to save');
+    } catch (error) {
+        showError(error.message || 'Failed to save CSV changes');
     } finally {
         if (!returningToPreviousPage) {
-            saveChangesBtn.disabled = false;
-            saveChangesBtn.textContent = 'Save Changes';
+            controls.forEach((control) => { control.disabled = false; });
+            saveChangesBtn.querySelector('.btn-label').textContent = 'Save Changes';
+            updateCsvPreviewStatus();
         }
     }
 }
 
-bankTableBody.addEventListener('input', (e) => {
-    const input = e.target;
-    if (input.dataset.field !== 'value') return;
-    const tr = input.closest('tr');
-    if (tr) handleFieldChange(tr, 'value', input.value);
+bankTableBody.addEventListener('click', (event) => {
+    if (!isSuper) return;
+    const cell = event.target.closest('td.thumb-down-cell.is-clickable');
+    const row = cell?.closest('tr');
+    if (row) void dismissThumbsForKey(row.dataset.key, cell);
 });
 
-bankTableBody.addEventListener('click', (e) => {
-    if (!isSuper) return;
-    const verifiedCell = e.target.closest('td.char-cell');
-    if (verifiedCell) {
-        const tr = verifiedCell.closest('tr');
-        if (!tr) return;
-        const isNowVerified = verifiedCell.classList.contains('unverified');
-        verifiedCell.classList.toggle('verified', isNowVerified);
-        verifiedCell.classList.toggle('unverified', !isNowVerified);
-        handleFieldChange(tr, 'verified', isNowVerified);
-        return;
+bankTableBody.addEventListener('input', (event) => {
+    const input = event.target.closest('[data-csv-preview-value]');
+    if (!input || !isSuper || !csvPreviewActive || !csvVisible) return;
+    const row = input.closest('tr');
+    const key = row.dataset.key;
+    const original = currentPageRows.find((item) => item.key === key);
+    if (!original) return;
+    const value = input.value;
+    if (value.trim() === original.value && original.verified) {
+        csvPreviewUpdates.delete(key);
+    } else {
+        csvPreviewUpdates.set(key, { value, verified: true });
     }
-    const dismissCell = e.target.closest('td.thumb-down-cell.is-clickable');
-    if (dismissCell) {
-        const tr = dismissCell.closest('tr');
-        if (tr) void dismissThumbsForKey(tr.dataset.key, dismissCell);
-    }
+    row.querySelector('.value-cell').classList.toggle('edited', csvPreviewUpdates.has(key));
+    row.querySelector('.char-cell').classList.remove('unverified');
+    row.querySelector('.char-cell').classList.add('verified');
+    let found = false;
+    const lines = csvEditor.value.split('\n').map((line) => {
+        if (line.split(',')[0].trim() !== key) return line;
+        found = true;
+        return `${key},${value}`;
+    });
+    if (!found) lines.push(`${key},${value}`);
+    csvEditor.value = lines.join('\n');
+    updateCsvPreviewStatus();
 });
 
 async function dismissThumbsForKey(key, cell) {
@@ -450,8 +415,11 @@ searchInput.addEventListener('input', () => {
 filterVerifiedGroup.addEventListener('click', (e) => {
     const btn = e.target.closest('button[data-value]');
     if (!btn) return;
-    filterVerifiedGroup.querySelectorAll('button').forEach((b) => b.classList.remove('active'));
-    btn.classList.add('active');
+    filterVerifiedGroup.querySelectorAll('button').forEach((button) => {
+        const selected = button === btn;
+        button.classList.toggle('active', selected);
+        button.setAttribute('aria-pressed', String(selected));
+    });
     filterVerifiedValue = btn.dataset.value;
     currentPage = 1;
     loadPage();
@@ -472,7 +440,7 @@ nextPageBtn.addEventListener('click', () => {
     }
 });
 
-saveChangesBtn.addEventListener('click', saveChanges);
+saveChangesBtn.addEventListener('click', saveCsvChanges);
 
 // =====================================================================
 // === 6. Sort updated-th + CSV import (populate + preview)
@@ -520,8 +488,9 @@ refreshUsedBtn.addEventListener('click', async () => {
         if (!data.insertedKeys?.length && !data.newlyUsed?.length && !data.newlyUnused?.length) {
             lines.push('\nNo changes.');
         }
-        alert(lines.join(''));
+        currentPage = 1;
         await loadPage();
+        alert(lines.join(''));
     } catch (err) {
         showError(err.message || 'Failed to refresh');
     } finally {
@@ -532,7 +501,7 @@ refreshUsedBtn.addEventListener('click', async () => {
 
 function populateCsv() {
     const lines = currentPageRows.map((r) => {
-        const edited = pendingEdits.get(r.key);
+        const edited = csvPreviewUpdates.get(r.key);
         const value = edited ? edited.value : r.value;
         return `${r.key},${value}`;
     });
@@ -540,32 +509,44 @@ function populateCsv() {
 }
 
 function applyCsvPreview() {
+    if (!isSuper) return;
+    resetCsvPreview();
+    showError('');
     const lines = csvEditor.value.split('\n').filter((l) => l.trim());
     const originalByKey = {};
     for (const r of currentPageRows) {
         originalByKey[r.key] = r;
     }
 
-    for (const line of lines) {
+    const preview = new Map();
+    for (const [index, line] of lines.entries()) {
         const parts = line.split(',');
-        if (parts.length < 2) continue;
+        if (parts.length < 2) {
+            showError(`CSV row ${index + 1}: expected a key and value separated by a comma.`);
+            return;
+        }
         const key = parts[0].trim();
         const value = parts.slice(1).join(',').trim();
         const orig = originalByKey[key];
-        if (!orig) continue;
+        if (!orig || !value) {
+            showError(!orig ? `CSV key "${key}" is not on the current page.` : `CSV row ${index + 1}: value cannot be empty.`);
+            return;
+        }
 
-        const existing = pendingEdits.get(key) || {};
+        const existing = preview.get(key) || {};
         existing.value = value;
         existing.verified = true;
         if (value === orig.value && orig.verified === true) {
-            pendingEdits.delete(key);
+            preview.delete(key);
         } else {
-            pendingEdits.set(key, existing);
+            preview.set(key, existing);
         }
     }
 
+    preview.forEach((value, key) => csvPreviewUpdates.set(key, value));
+    csvPreviewActive = true;
     renderTable(currentPageRows);
-    updateSaveBar();
+    updateCsvPreviewStatus();
 }
 
 const csvEditorSection = document.getElementById('csvEditorSection');
@@ -575,6 +556,7 @@ csvToggleBtn.addEventListener('click', () => {
     csvEditorSection.classList.toggle('is-visible', csvVisible);
     csvToggleBtn.querySelector('.btn-label').textContent = csvVisible ? 'Hide CSV' : 'Show CSV';
     if (csvVisible) populateCsv();
+    renderTable(currentPageRows);
 });
 
 csvCopyClearBtn.addEventListener('click', async () => {
@@ -591,6 +573,7 @@ csvCopyClearBtn.addEventListener('click', async () => {
             csvEditor.setSelectionRange(0, 0);
         }
         csvEditor.value = '';
+        resetCsvPreview();
         labelEl.textContent = 'Copied';
     } catch (err) {
         showError(err.message || 'Failed to copy');
@@ -599,15 +582,15 @@ csvCopyClearBtn.addEventListener('click', async () => {
     setTimeout(() => { labelEl.textContent = originalLabel; }, 1200);
 });
 
+csvEditor.addEventListener('input', resetCsvPreview);
+
 csvPreviewBtn.addEventListener('click', () => {
     applyCsvPreview();
 });
 
 csvClearBtn.addEventListener('click', () => {
-    pendingEdits.clear();
+    resetCsvPreview();
     populateCsv();
-    renderTable(currentPageRows);
-    updateSaveBar();
 });
 
 applyModeChrome();

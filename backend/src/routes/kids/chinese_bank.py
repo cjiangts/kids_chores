@@ -234,7 +234,8 @@ def get_chinese_bank():
             SELECT
                 COUNT(*) AS total,
                 COUNT(*) FILTER (WHERE used) AS used,
-                COUNT(*) FILTER (WHERE verified) AS verified
+                COUNT(*) FILTER (WHERE verified) AS verified,
+                COUNT(*) FILTER (WHERE used = TRUE AND verified = FALSE) AS used_unverified
             FROM {table}
             """
         ).fetchone()
@@ -269,6 +270,7 @@ def get_chinese_bank():
                 'total': stats[0],
                 'used': stats[1],
                 'verified': stats[2],
+                'usedUnverified': stats[3],
                 'thumbed': thumbed_count,
             },
         })
