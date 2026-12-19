@@ -14,7 +14,7 @@
  *     4. Category load + first-tag toggle + clone-deck import
  *     5. Tag composition + generated name preview
  *     6. Card input parsing (CSV / Chinese / Type-IV)
- *     7. Type-IV preview samples + representative label
+ *     7. Type-IV preview samples
  *     8. Preview → review → create
  *     9. Name availability check + autocomplete tags
  */
@@ -22,18 +22,16 @@
 const API_BASE = `${window.location.origin}/api`;
 
 const firstTagToggle = document.getElementById('firstTagToggle');
-const newTagInput = document.getElementById('newTagInput');
-const addTagBtn = document.getElementById('addTagBtn');
-const tagsContainer = document.getElementById('tagsContainer');
-const existingTagOptions = document.getElementById('existingTagOptions');
-const generatedNameEl = document.getElementById('generatedName');
-const nameStatus = document.getElementById('nameStatus');
+const tagEditor = mountDeckTagEditor(document.getElementById('deckTagEditor'), {
+    onAdd: addExtraTagFromInput,
+    onRemove: removeExtraTag,
+});
+const { input: newTagInput, addButton: addTagBtn, name: generatedNameEl } = tagEditor;
 const staticCardsEditor = document.getElementById('staticCardsEditor');
 const cardsCsvInput = document.getElementById('cardsCsv');
 const cardsInputSectionTitle = document.getElementById('cardsInputSectionTitle');
 const cardsInputHelpText = document.getElementById('cardsInputHelpText');
 const type4Editor = document.getElementById('type4Editor');
-const type4DisplayLabelInput = document.getElementById('type4DisplayLabelInput');
 const type4IsMultichoiceOnlyInput = document.getElementById('type4IsMultichoiceOnlyInput');
 const type4GeneratorCodeInput = document.getElementById('type4GeneratorCodeInput');
 const type4GeneratorCodeEditor = document.getElementById('type4GeneratorCodeEditor');
@@ -46,7 +44,6 @@ const dedupeSummary = document.getElementById('dedupeSummary');
 const reviewTableWrap = document.getElementById('reviewTableWrap');
 const reviewTableBody = document.getElementById('reviewTableBody');
 const type4ReviewBox = document.getElementById('type4ReviewBox');
-const type4ReviewLabel = document.getElementById('type4ReviewLabel');
 const type4ReviewIsMultichoiceOnly = document.getElementById('type4ReviewIsMultichoiceOnly');
 const type4ReviewCode = document.getElementById('type4ReviewCode');
 const type4ReviewExamples = document.getElementById('type4ReviewExamples');
@@ -105,7 +102,6 @@ let nameCheckToken = 0;
 let nameCheckTimer = null;
 let previewDiagnostics = { totalRows: 0, dedupWithinDeck: [] };
 let currentFirstTag = '';
-let autocompleteTagPaths = [];
 let deckCountByCategoryKey = {};
 let deckCategories = [];
 let deckCategoryKeySet = new Set();
@@ -132,7 +128,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     updateCardsInputModeUi();
     updateGeneratedName();
     void loadAutocompleteTags();
-    updateAutocompleteSuggestions();
     await maybeLoadCloneDeck();
     bindType4PreviewInvalidation();
 });
@@ -151,17 +146,6 @@ if (firstTagToggle) {
     });
 }
 
-addTagBtn.addEventListener('click', () => {
-    addExtraTagFromInput();
-});
-
-newTagInput.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') {
-        event.preventDefault();
-        addExtraTagFromInput();
-    }
-});
-
 previewBtn.addEventListener('click', async () => {
     await previewDeckFromCsv();
 });
@@ -170,10 +154,6 @@ clearCsvBtn.addEventListener('click', () => {
     if (isTypeIVDeckMode()) {
         invalidateType4Preview();
         setType4GeneratorCodeValue(DEFAULT_TYPE4_GENERATOR_CODE);
-        if (type4DisplayLabelInput) {
-            type4DisplayLabelInput.value = '';
-            type4DisplayLabelInput.focus();
-        }
         if (type4IsMultichoiceOnlyInput) {
             type4IsMultichoiceOnlyInput.checked = false;
         }
@@ -287,11 +267,6 @@ function nextType4PreviewSeedBase() {
 }
 
 function bindType4PreviewInvalidation() {
-    if (type4DisplayLabelInput) {
-        type4DisplayLabelInput.addEventListener('input', () => {
-            invalidateType4Preview();
-        });
-    }
     if (type4IsMultichoiceOnlyInput) {
         type4IsMultichoiceOnlyInput.addEventListener('change', () => {
             invalidateType4Preview();
@@ -349,7 +324,6 @@ function setControlsDisabled(disabled) {
         newTagInput: { element: newTagInput },
         addTagBtn: { element: addTagBtn },
         cardsCsvInput: { element: cardsCsvInput },
-        type4DisplayLabelInput: { element: type4DisplayLabelInput },
         type4IsMultichoiceOnlyInput: { element: type4IsMultichoiceOnlyInput },
         type4GeneratorCodeInput: { element: type4GeneratorCodeInput },
         previewBtn: { element: previewBtn },
@@ -448,7 +422,6 @@ function setCurrentFirstTag(tag) {
     renderFirstTagToggle();
     updateCardsInputModeUi();
     updateGeneratedName();
-    updateAutocompleteSuggestions();
 }
 
 async function maybeLoadCloneDeck() {
@@ -470,7 +443,6 @@ async function maybeLoadCloneDeck() {
 
 function applyClonedDeck(payload) {
     const deck = payload && typeof payload === 'object' ? payload.deck : null;
-    const cards = Array.isArray(payload && payload.cards) ? payload.cards : [];
     const generatorDefinition = payload && typeof payload === 'object' ? payload.generator_definition : null;
     if (!deck) {
         throw new Error('Clone source deck is unavailable.');
@@ -502,11 +474,7 @@ function applyClonedDeck(payload) {
     renderTags();
     updateCardsInputModeUi();
     updateGeneratedName();
-    updateAutocompleteSuggestions();
 
-    if (type4DisplayLabelInput) {
-        type4DisplayLabelInput.value = String(cards[0] && cards[0].front ? cards[0].front : '').trim();
-    }
     if (type4IsMultichoiceOnlyInput) {
         type4IsMultichoiceOnlyInput.checked = Boolean(
             generatorDefinition && generatorDefinition.is_multichoice_only
@@ -662,33 +630,16 @@ function addExtraTagFromInput() {
     newTagInput.value = '';
     renderTags();
     updateGeneratedName();
-    updateAutocompleteSuggestions();
 }
 
 function removeExtraTag(tag) {
     extraTags = extraTags.filter((item) => !(item && item.tag === tag && !item.locked));
     renderTags();
     updateGeneratedName();
-    updateAutocompleteSuggestions();
 }
 
 function renderTags() {
-    if (extraTags.length === 0) {
-        tagsContainer.innerHTML = '<span class="settings-note">No additional tags yet.</span>';
-        return;
-    }
-    tagsContainer.innerHTML = extraTags.map((item) => {
-        const tag = String(item && item.tag ? item.tag : '').trim();
-        if (item && item.locked) {
-            return `<span class="deck-tag deck-tag-locked" title="Locked by folder prefix">${icon('lock', { size: 12 })} ${escapeHtml(tag)}</span>`;
-        }
-        return `<span class="deck-tag">${escapeHtml(tag)} <button type="button" data-tag="${escapeHtml(tag)}" aria-label="Remove ${escapeHtml(tag)}">${icon('x', { size: 14 })}</button></span>`;
-    }).join('');
-    tagsContainer.querySelectorAll('button[data-tag]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-            removeExtraTag(btn.getAttribute('data-tag'));
-        });
-    });
+    tagEditor.render(currentFirstTag, extraTags, reservedFirstTags);
 }
 
 // =====================================================================
@@ -815,27 +766,22 @@ async function parseCardsForCurrentMode() {
 }
 
 function parseType4Definition() {
-    const displayLabel = String(type4DisplayLabelInput ? type4DisplayLabelInput.value : '').trim();
     const isMultichoiceOnly = Boolean(type4IsMultichoiceOnlyInput && type4IsMultichoiceOnlyInput.checked);
     const generatorCode = getType4GeneratorCodeValue()
         .replace(/\r\n/g, '\n')
         .replace(/\r/g, '\n')
         .trim();
-    if (!displayLabel) {
-        throw new Error('Representative label is required for Type IV decks.');
-    }
     if (!generatorCode) {
         throw new Error('Python generator snippet is required for Type IV decks.');
     }
     return {
-        displayLabel,
         isMultichoiceOnly,
         generatorCode,
     };
 }
 
 // =====================================================================
-// === 7. Type-IV preview samples + representative label
+// === 7. Type-IV preview samples
 // =====================================================================
 async function fetchType4PreviewSamples(generatorCode) {
     const seedBase = nextType4PreviewSeedBase();
@@ -852,30 +798,6 @@ async function fetchType4PreviewSamples(generatorCode) {
         samples: Array.isArray(result && result.samples) ? result.samples : [],
         has_validate: Boolean(result && result.has_validate),
     };
-}
-
-async function ensureType4RepresentativeLabelAvailable(displayLabel) {
-    const response = await fetch(`${API_BASE}/shared-decks/type4/representative-label-availability`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-            categoryKey: currentFirstTag,
-            displayLabel,
-        }),
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        throw new Error(result.error || `Failed to check representative label (HTTP ${response.status})`);
-    }
-    if (result && result.available) {
-        return;
-    }
-    const existingDeckName = String(result && result.existing_deck_name ? result.existing_deck_name : '').trim();
-    throw new Error(
-        existingDeckName
-            ? `Representative label already exists in this subject: ${existingDeckName}.`
-            : 'Representative label already exists in this subject.',
-    );
 }
 
 async function regenerateType4Examples() {
@@ -917,7 +839,6 @@ async function previewDeckFromCsv() {
     if (isTypeIVDeckMode()) {
         try {
             const definition = parseType4Definition();
-            await ensureType4RepresentativeLabelAvailable(definition.displayLabel);
             const previewResult = await fetchType4PreviewSamples(definition.generatorCode);
             previewType4Definition = {
                 ...definition,
@@ -1028,7 +949,6 @@ function renderReview(cardsToCreate, allRows) {
     }
     if (isTypeIV) {
         const type4Definition = previewType4Definition || {
-            displayLabel: '',
             isMultichoiceOnly: false,
             generatorCode: '',
             samples: [],
@@ -1037,13 +957,10 @@ function renderReview(cardsToCreate, allRows) {
             <div><strong>Deck name:</strong> <code>${escapeHtml(deckName)}</code></div>
             <div><strong>Tags:</strong> ${tags.map((tag) => `<code>${escapeHtml(tag)}</code>`).join(', ')}</div>
             <div><strong>Behavior:</strong> Type IV deck</div>
-            <div><strong>Representative cards:</strong> 1</div>
+            <div><strong>Cards:</strong> 1</div>
         `;
         dedupeSummary.innerHTML = '';
         dedupeSummary.classList.add('hidden');
-        if (type4ReviewLabel) {
-            type4ReviewLabel.textContent = type4Definition.displayLabel;
-        }
         if (type4ReviewIsMultichoiceOnly) {
             type4ReviewIsMultichoiceOnly.textContent = type4Definition.isMultichoiceOnly ? 'Yes' : 'No';
         }
@@ -1159,7 +1076,6 @@ async function createDeck() {
             showError('Review the Type IV deck before creating it.');
             return;
         }
-        payload.displayLabel = previewType4Definition.displayLabel;
         payload.isMultichoiceOnly = Boolean(previewType4Definition.isMultichoiceOnly);
         payload.generatorCode = previewType4Definition.generatorCode;
     } else {
@@ -1208,9 +1124,7 @@ async function createDeck() {
 // === 9. Name availability check + autocomplete tags
 // =====================================================================
 function setNameStatus(text, state) {
-    nameStatus.textContent = text;
-    nameStatus.classList.remove('status-ok', 'status-error', 'status-note');
-    nameStatus.classList.add(`status-${state}`);
+    tagEditor.setStatus(text, state);
     const step2 = document.getElementById('step2Section');
     if (step2) {
         step2.classList.toggle('hidden', state !== 'ok');
@@ -1292,72 +1206,14 @@ async function checkNameAvailability() {
 }
 
 async function loadAutocompleteTags() {
+    deckCountByCategoryKey = {};
     try {
-        const response = await fetch(`${API_BASE}/shared-decks/tags`);
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            throw new Error(result.error || `Failed to load tags (HTTP ${response.status})`);
+        const paths = await tagEditor.loadSuggestions();
+        for (const [first] of paths) {
+            deckCountByCategoryKey[first] = (deckCountByCategoryKey[first] || 0) + 1;
         }
-        autocompleteTagPaths = Array.isArray(result.tag_paths)
-            ? result.tag_paths
-                .map((path) => Array.isArray(path) ? path.map((tag) => normalizeTag(tag)).filter(Boolean) : [])
-                .filter((path) => path.length > 0)
-            : [];
-        const nextCountByCategory = {};
-        autocompleteTagPaths.forEach((path) => {
-            const first = normalizeTag(path[0]);
-            if (!first) {
-                return;
-            }
-            nextCountByCategory[first] = Number(nextCountByCategory[first] || 0) + 1;
-        });
-        deckCountByCategoryKey = nextCountByCategory;
-        renderFirstTagToggle();
-        updateAutocompleteSuggestions();
     } catch (error) {
         console.error('Error loading autocomplete tags:', error);
-        autocompleteTagPaths = [];
-        deckCountByCategoryKey = {};
-        existingTagOptions.innerHTML = '';
-        renderFirstTagToggle();
     }
-}
-
-function getContextualAutocompleteTags() {
-    const currentPath = getAllTags().map((tag) => normalizeTag(tag)).filter(Boolean);
-    if (currentPath.length === 0) {
-        return [];
-    }
-
-    const depth = currentPath.length;
-    const category = currentPath[0];
-    const suggestions = new Set();
-    autocompleteTagPaths.forEach((path) => {
-        if (!Array.isArray(path) || path.length <= depth) {
-            return;
-        }
-        if (path[0] !== category) {
-            return;
-        }
-        const nextTag = normalizeTag(path[depth]);
-        if (!nextTag || reservedFirstTags.has(nextTag)) {
-            return;
-        }
-        if (currentPath.includes(nextTag)) {
-            return;
-        }
-        suggestions.add(nextTag);
-    });
-
-    return Array.from(suggestions).sort();
-}
-
-function updateAutocompleteSuggestions() {
-    if (!existingTagOptions) {
-        return;
-    }
-    const suggestions = getContextualAutocompleteTags();
-    existingTagOptions.innerHTML = suggestions
-        .map((tag) => `<option value="${escapeHtml(tag)}"></option>`)
-        .join('');
+    renderFirstTagToggle();
 }

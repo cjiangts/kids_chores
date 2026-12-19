@@ -337,12 +337,14 @@ def opt_in_type_iv_shared_decks(kid, category_key, deck_ids):
         invalid_definition_ids = []
         for deck_id in deck_ids:
             representative = representative_by_deck_id.get(deck_id)
-            if not representative or not str(representative.get('front') or '').strip():
+            if (not representative
+                    or representative.get('front') != shared_by_id[deck_id]['tag_path']
+                    or sum(1 for row in representative_rows if int(row[0]) == deck_id) != 1):
                 invalid_definition_ids.append(deck_id)
         if invalid_definition_ids:
             return {
                 'error': (
-                    'Type-IV deck(s) are missing their representative card: '
+                    'Type-IV source cards must be migrated to full tag paths: '
                     f'{", ".join(str(v) for v in invalid_definition_ids)}'
                 )
             }, 400
@@ -355,7 +357,7 @@ def opt_in_type_iv_shared_decks(kid, category_key, deck_ids):
         ).fetchone()
         if orphan_deck_row:
             orphan_deck_id = int(orphan_deck_row[0])
-        representative_fronts = []
+        tag_paths = []
         seen_fronts = set()
         for deck_id in deck_ids:
             representative = representative_by_deck_id.get(deck_id) or {}
@@ -363,11 +365,11 @@ def opt_in_type_iv_shared_decks(kid, category_key, deck_ids):
             if not front or front in seen_fronts:
                 continue
             seen_fronts.add(front)
-            representative_fronts.append(front)
+            tag_paths.append(front)
 
         orphan_by_front = {}
-        if orphan_deck_id is not None and representative_fronts:
-            front_placeholders = ','.join(['?'] * len(representative_fronts))
+        if orphan_deck_id is not None and tag_paths:
+            front_placeholders = ','.join(['?'] * len(tag_paths))
             orphan_rows = kid_conn.execute(
                 f"""
                 SELECT id, front, back, skip_practice, created_at
@@ -376,7 +378,7 @@ def opt_in_type_iv_shared_decks(kid, category_key, deck_ids):
                   AND front IN ({front_placeholders})
                 ORDER BY id ASC
                 """,
-                [orphan_deck_id, *representative_fronts]
+                [orphan_deck_id, *tag_paths]
             ).fetchall()
             for row in orphan_rows:
                 row_front = str(row[1] or '')
@@ -417,9 +419,9 @@ def opt_in_type_iv_shared_decks(kid, category_key, deck_ids):
             local_deck_id = int(inserted[0])
 
             representative = representative_by_deck_id[src_deck_id]
-            representative_front = str(representative.get('front') or '')
+            tag_path = str(representative.get('front') or '')
             representative_back = str(representative.get('back') or '')
-            orphan_row = orphan_by_front.pop(representative_front, None)
+            orphan_row = orphan_by_front.pop(tag_path, None)
             cards_moved_from_orphan = 0
             if orphan_row is not None:
                 moved_card_id = int(orphan_row[0])
@@ -432,7 +434,7 @@ def opt_in_type_iv_shared_decks(kid, category_key, deck_ids):
                     [
                         moved_card_id,
                         local_deck_id,
-                        representative_front,
+                        tag_path,
                         representative_back,
                         bool(orphan_row[3]),
                         orphan_row[4],
@@ -444,7 +446,7 @@ def opt_in_type_iv_shared_decks(kid, category_key, deck_ids):
                     "INSERT INTO cards (deck_id, front, back) VALUES (?, ?, ?)",
                     [
                         local_deck_id,
-                        representative_front,
+                        tag_path,
                         representative_back,
                     ]
                 )

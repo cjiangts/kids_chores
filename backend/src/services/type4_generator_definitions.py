@@ -11,7 +11,7 @@ DB helpers take an open `conn` (shared-decks DB). No module state.
 Layout:
   1. Column-probe helpers (multichoice flag, print-cell-design columns)
   2. Row parser + single/bulk generator-definition readers
-  3. Category detail-map builders (by deck id + by representative front)
+  3. Category detail-map builders (by deck id + by tag path)
 """
 from src.db.shared_deck_db import get_shared_decks_connection
 from src.services.normalize_inputs import normalize_positive_int_list
@@ -152,11 +152,11 @@ def get_shared_deck_generator_definitions_by_deck_ids(conn, deck_ids):
 
 
 # =====================================================================
-# === 3. Category detail-map builders (by deck id + by representative front)
+# === 3. Category detail-map builders (by deck id + by tag path)
 # =====================================================================
 
 def build_type_iv_generator_detail_maps(category_key, deck_ids=None, *, shared_conn=None, include_code=True):
-    """Return generator details keyed by shared deck id and representative front."""
+    """Return generator details keyed by shared deck id and full tag path."""
     should_close = shared_conn is None
     if should_close:
         shared_conn = get_shared_decks_connection(read_only=True)
@@ -169,18 +169,20 @@ def build_type_iv_generator_detail_maps(category_key, deck_ids=None, *, shared_c
         if should_close and shared_conn is not None:
             shared_conn.close()
 
+    tags_by_id = {int(deck['deck_id']): list(deck.get('tag_labels') or deck.get('tags') or []) for deck in decks}
     details_by_id = {}
     for deck_id, definition in definitions_by_id.items():
         code = str(definition.get('code') or '') if include_code else ''
         details_by_id[int(deck_id)] = {
             'code': code,
             'is_multichoice_only': bool(definition.get('is_multichoice_only')),
+            'tags': tags_by_id.get(int(deck_id), []),
         }
 
-    details_by_front = {}
+    details_by_tag_path = {}
     for deck in decks:
-        representative_front = str(deck.get('representative_front') or '').strip()
-        if not representative_front or representative_front in details_by_front:
+        tag_path = str(deck.get('tag_path') or '').strip()
+        if not tag_path or tag_path in details_by_tag_path:
             continue
         shared_deck_id = int(deck.get('deck_id') or 0)
         definition = definitions_by_id.get(shared_deck_id) or {}
@@ -189,20 +191,21 @@ def build_type_iv_generator_detail_maps(category_key, deck_ids=None, *, shared_c
             continue
         if include_code and not code:
             continue
-        details_by_front[representative_front] = {
+        details_by_tag_path[tag_path] = {
             'shared_deck_id': shared_deck_id,
             'code': code,
             'is_multichoice_only': bool(definition.get('is_multichoice_only')),
+            'tags': tags_by_id.get(shared_deck_id, []),
         }
-    return details_by_id, details_by_front
+    return details_by_id, details_by_tag_path
 
 
-def build_type_iv_generator_details_by_representative_front(category_key, *, deck_ids=None, shared_conn=None):
-    """Return generator details keyed by representative front label."""
-    _, details_by_front = build_type_iv_generator_detail_maps(
+def build_type_iv_generator_details_by_tag_path(category_key, *, deck_ids=None, shared_conn=None):
+    """Return generator details keyed by full tag path."""
+    _, details_by_tag_path = build_type_iv_generator_detail_maps(
         category_key,
         deck_ids=deck_ids,
         shared_conn=shared_conn,
         include_code=True,
     )
-    return details_by_front
+    return details_by_tag_path

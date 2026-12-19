@@ -101,7 +101,7 @@ def get_type4_print_config(kid_id):
                 deck_name = str(deck_info.get('name') or f'Deck {deck_id}')
                 defn = definitions.get(deck_id) or {}
                 is_materialized = deck_id in local_by_shared_id
-                display_name = str(deck_info.get('representative_front') or '').strip() or deck_name
+                display_name = str(deck_info.get('tag_path') or '').strip() or deck_name
                 result_decks.append({
                     'shared_deck_id': deck_id,
                     'name': deck_name,

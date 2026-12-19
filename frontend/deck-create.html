@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="paradigm.css">
     <link rel="stylesheet" href="subject-icons.css">
     <link rel="stylesheet" href="kid-app-navigation.css">
+    <link rel="stylesheet" href="deck-form-common.css">
     <style>
 
         .deck-row {
@@ -28,107 +29,6 @@
         .deck-row .form-group {
             flex: 1;
             margin-bottom: 0;
-        }
-
-        .deck-row .paradigm-btn {
-            white-space: nowrap;
-        }
-
-        .add-tag-row {
-            flex-wrap: nowrap;
-            align-items: center;
-        }
-
-        .add-tag-row input {
-            flex: 1 1 auto;
-            min-width: 0;
-        }
-
-        .add-tag-row .paradigm-btn {
-            flex: 0 0 auto;
-        }
-
-        .deck-tags {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 0.5rem;
-            margin-top: 0.6rem;
-        }
-
-        .deck-tag {
-            background: #eef3ff;
-            color: #2f3c7e;
-            border-radius: 999px;
-            padding: 0.35rem 0.7rem;
-            font-size: 0.88rem;
-            display: inline-flex;
-            align-items: center;
-            gap: 0.45rem;
-        }
-
-        .deck-tag button {
-            border: 0;
-            background: transparent;
-            cursor: pointer;
-            color: #2f3c7e;
-            font-size: 0.92rem;
-            line-height: 1;
-            padding: 0;
-        }
-
-        .deck-tag.deck-tag-locked {
-            background: #f0f3fa;
-            color: #5a6478;
-            border: 1px dashed #c7cee0;
-        }
-
-        .deck-tag.deck-tag-locked svg {
-            color: #7a8499;
-        }
-
-        .add-tag-group {
-            margin-top: 0;
-            padding: 0;
-            border: none;
-            background: transparent;
-            display: flex;
-            flex-direction: column;
-            gap: 0.55rem;
-        }
-
-        .add-tag-group .deck-meta-name,
-        .add-tag-group .deck-name-status {
-            margin-top: 0;
-        }
-
-        .deck-meta-name {
-            margin-top: 0.8rem;
-            font-size: 0.95rem;
-            color: #555;
-        }
-
-        .deck-meta-name code {
-            background: #f1f3f5;
-            padding: 0.15rem 0.35rem;
-            border-radius: 5px;
-            overflow-wrap: anywhere;
-        }
-
-        .deck-name-status {
-            margin-top: 0.45rem;
-            font-size: 0.9rem;
-        }
-
-        .deck-name-status.status-ok {
-            color: #2b8a3e;
-        }
-
-        .deck-name-status.status-error {
-            color: #c92a2a;
-        }
-
-        .deck-name-status.status-note {
-            color: #555;
         }
 
         .deck-review-head {
@@ -264,18 +164,7 @@
                 <div id="firstTagToggle" class="paradigm-first-tag-grid" aria-label="First tag">
                     <span class="settings-note app-spinner-block" role="status" aria-label="Loading subjects"><span class="app-spinner app-spinner--small" aria-hidden="true"></span></span>
                 </div>
-                <div class="add-tag-group">
-                    <div class="form-group" style="margin-bottom:0;">
-                        <div class="deck-row add-tag-row">
-                            <input type="text" id="newTagInput" class="paradigm-input" list="existingTagOptions" placeholder="e.g. grade3, unit1, maliping">
-                            <datalist id="existingTagOptions"></datalist>
- <button type="button" id="addTagBtn" class="paradigm-btn"><span data-icon="plus" data-icon-size="16" data-icon-stroke="2.2"></span><span>Add Tag</span></button>
-                        </div>
-                        <div id="tagsContainer" class="deck-tags" style="margin-top:0.3rem;"></div>
-                    </div>
-                    <div class="deck-meta-name">Generated name: <code id="generatedName">(auto)</code></div>
-                    <div id="nameStatus" class="deck-name-status status-note">Checking name availability...</div>
-                </div>
+                <div id="deckTagEditor" class="deck-tag-editor"></div>
             </section>
 
             <section id="step2Section" class="deck-panel settings-section paradigm-settings-panel hidden">
@@ -288,11 +177,7 @@
                     <textarea id="cardsCsv" class="deck-csv-textarea input-mono" placeholder="1+1,2&#10;2+3,5"></textarea>
                 </div>
                 <div id="type4Editor" class="hidden">
-                    <div class="type4-editor-grid">
-                        <div class="form-group">
-                            <label for="type4DisplayLabelInput">Representative label</label>
-                            <input type="text" id="type4DisplayLabelInput" placeholder="e.g. ?? + ??">
-                        </div>
+                    <div class="type4-editor-grid paradigm-compact-form">
                         <label class="toggle-row" for="type4IsMultichoiceOnlyInput">
                             <input type="checkbox" id="type4IsMultichoiceOnlyInput">
                             <span class="toggle-copy">
@@ -329,9 +214,9 @@
                     </div>
                 </div>
                 <div class="deck-row mt-07">
- <button type="button" id="previewBtn" class="paradigm-btn"><span data-icon="eye" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label-full">Preview Deck</span><span class="btn-label-short">Preview</span></button>
- <button type="button" id="clearCsvBtn" class="paradigm-btn"><span data-icon="x" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Clear</span></button>
- <button type="button" id="copyExampleBtn" class="paradigm-btn"><span data-icon="clipboard-list" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label-full">Copy Example</span><span class="btn-label-short">Copy</span></button>
+ <button type="button" id="previewBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="eye" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label-full">Preview Deck</span><span class="btn-label-short">Preview</span></button>
+ <button type="button" id="clearCsvBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="x" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Clear</span></button>
+ <button type="button" id="copyExampleBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="clipboard-list" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label-full">Copy Example</span><span class="btn-label-short">Copy</span></button>
                 </div>
             </section>
 
@@ -342,7 +227,7 @@
                 </h2>
                 <div class="deck-review-head">
                     <div id="reviewMeta"></div>
- <button type="button" id="createDeckBtn" class="paradigm-btn"><span data-icon="check" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Confirm &amp; Create Deck</span></button>
+ <button type="button" id="createDeckBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="check" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Confirm &amp; Create Deck</span></button>
                 </div>
                 <div id="dedupeSummary" class="deck-dedupe hidden"></div>
                 <div id="reviewTableWrap" class="deck-review-table-wrap">
@@ -359,13 +244,12 @@
                     </table>
                 </div>
                 <div id="type4ReviewBox" class="type4-review-box hidden">
-                    <div><strong>Representative label:</strong> <span id="type4ReviewLabel"></span></div>
                     <div class="mt-07"><strong>Always multiple choice:</strong> <span id="type4ReviewIsMultichoiceOnly"></span></div>
                     <div class="mt-07"><strong>Python generator:</strong></div>
                     <pre id="type4ReviewCode" class="type4-review-code input-mono"></pre>
                     <div class="type4-review-examples-head">
                         <strong>Example results:</strong>
- <button type="button" id="regenType4ExamplesBtn" class="paradigm-btn"><span data-icon="refresh-cw" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Regen Example</span></button>
+ <button type="button" id="regenType4ExamplesBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="refresh-cw" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Regen Example</span></button>
                     </div>
                     <div id="type4ReviewExamples"></div>
                     <div id="type4ValidateTestContainer" class="hidden"></div>

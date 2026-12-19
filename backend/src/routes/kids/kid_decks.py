@@ -60,7 +60,7 @@ from src.services.chinese_text import (
 from src.services.family_auth import get_kid_connection_for, get_kid_for_family
 from src.services.kid_card_queries import get_kid_card_fronts_for_deck_ids
 from src.services.type4_generator_definitions import (
-    build_type_iv_generator_details_by_representative_front,
+    build_type_iv_generator_details_by_tag_path,
     get_shared_deck_generator_definition,
 )
 from src.services.writing_candidates import remove_cards_from_type2_chinese_print_sheets
@@ -459,11 +459,11 @@ def preview_type4_generator_for_card(kid_id, card_id):
             conn.close()
 
         if shared_deck_id <= 0:
-            representative_front = str(card_row[1] or '').strip()
-            if representative_front:
-                generator_details_by_front = build_type_iv_generator_details_by_representative_front(category_key)
+            tag_path = str(card_row[1] or '').strip()
+            if tag_path:
+                generator_details_by_tag_path = build_type_iv_generator_details_by_tag_path(category_key)
                 shared_deck_id = int(
-                    (generator_details_by_front.get(representative_front) or {}).get('shared_deck_id') or 0
+                    (generator_details_by_tag_path.get(tag_path) or {}).get('shared_deck_id') or 0
                 )
 
         if shared_deck_id <= 0:
@@ -486,7 +486,7 @@ def preview_type4_generator_for_card(kid_id, card_id):
         return jsonify({
             'card_id': card_id_int,
             'shared_deck_id': shared_deck_id,
-            'representative_label': str(card_row[1] or ''),
+            'tag_path': str(card_row[1] or ''),
             'code': str(generator_definition.get('code') or ''),
             'samples': samples,
             'has_validate': has_validate,

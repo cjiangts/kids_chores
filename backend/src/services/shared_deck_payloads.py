@@ -303,7 +303,6 @@ def build_type_iv_shared_decks_payload(
     orphan_deck_payload = None
     local_by_shared_id = {}
     local_card_count_by_deck_id = {}
-    local_representative_front_by_deck_id = {}
     try:
         shared_conn = get_shared_decks_connection(read_only=True)
         decks = get_shared_type_iv_deck_rows(shared_conn, category_key)
@@ -326,8 +325,7 @@ def build_type_iv_shared_decks_payload(
                 f"""
                 SELECT
                     d.id AS deck_id,
-                    COUNT(c.id) AS card_count,
-                    ARG_MIN(c.front, c.id) AS representative_front
+                    COUNT(c.id) AS card_count
                 FROM decks d
                 LEFT JOIN cards c ON c.deck_id = d.id
                 WHERE d.id IN ({placeholders})
@@ -338,7 +336,6 @@ def build_type_iv_shared_decks_payload(
             for row in card_rows:
                 deck_id = int(row[0])
                 local_card_count_by_deck_id[deck_id] = int(row[1] or 0)
-                local_representative_front_by_deck_id[deck_id] = str(row[2] or '')
 
         orphan_deck_name = get_category_orphan_deck_name(category_key)
         orphan_row = kid_conn.execute(
@@ -416,7 +413,7 @@ def build_type_iv_shared_decks_payload(
             'creator_family_id': None,
             'created_at': None,
             'card_count': int(local_card_count_by_deck_id.get(local_deck_id, 0)),
-            'representative_front': str(local_representative_front_by_deck_id.get(local_deck_id) or ''),
+            'tag_path': display_name,
             'materialized_name': local_name,
             'opted_in': True,
             'materialized_deck_id': local_deck_id,
@@ -592,7 +589,7 @@ def build_type_iv_shared_cards_payload(
     conn = get_kid_connection_for(kid, read_only=True)
     try:
         include_orphan_in_queue = get_category_include_orphan_for_kid(kid, category_key)
-        generator_details_by_shared_id, generator_details_by_front = build_type_iv_generator_detail_maps(
+        generator_details_by_shared_id, generator_details_by_tag_path = build_type_iv_generator_detail_maps(
             category_key,
             include_code=False,
         )
@@ -602,7 +599,7 @@ def build_type_iv_shared_cards_payload(
             category_key,
             include_orphan_in_queue_override=include_orphan_in_queue,
             generator_details_by_shared_id=generator_details_by_shared_id,
-            generator_details_by_front=generator_details_by_front,
+            generator_details_by_tag_path=generator_details_by_tag_path,
             include_generator_code=False,
         )
         sources = get_type_iv_bank_source_rows(
@@ -645,14 +642,15 @@ def build_type_iv_shared_cards_payload(
                 mapped = map_card_row(row, {})
                 generator_details = shared_generator_details
                 if not generator_details:
-                    representative_front = str(mapped.get('front') or '').strip()
-                    if representative_front:
-                        generator_details = generator_details_by_front.get(representative_front) or {}
+                    tag_path = str(mapped.get('front') or '').strip()
+                    if tag_path:
+                        generator_details = generator_details_by_tag_path.get(tag_path) or {}
                 resolved_shared_deck_id = int(generator_details.get('shared_deck_id') or shared_deck_id or 0)
                 mapped['source_deck_id'] = local_deck_id
                 mapped['source_deck_label'] = label
                 mapped['source_is_orphan'] = is_orphan
                 mapped['type4_shared_deck_id'] = resolved_shared_deck_id if resolved_shared_deck_id > 0 else None
+                mapped['source_deck_tags'] = list(generator_details.get('tags') or ([] if is_orphan else src.get('tags') or []))
                 mapped['type4_is_multichoice_only'] = bool(generator_details.get('is_multichoice_only'))
                 merged_cards.append(mapped)
 
@@ -686,7 +684,7 @@ def get_type_iv_practice_source_rows(
     *,
     include_orphan_in_queue_override=None,
     generator_details_by_shared_id=None,
-    generator_details_by_front=None,
+    generator_details_by_tag_path=None,
     include_generator_code=True,
 ):
     """Return opted-in generator sources ready for session generation."""
@@ -705,8 +703,8 @@ def get_type_iv_practice_source_rows(
         for src in sources
         if int(src.get('local_deck_id') or 0) > 0
     }
-    if generator_details_by_shared_id is None or generator_details_by_front is None:
-        generator_details_by_shared_id, generator_details_by_front = build_type_iv_generator_detail_maps(
+    if generator_details_by_shared_id is None or generator_details_by_tag_path is None:
+        generator_details_by_shared_id, generator_details_by_tag_path = build_type_iv_generator_detail_maps(
             category_key,
             deck_ids=[src.get('shared_deck_id') for src in sources],
             include_code=include_generator_code,
@@ -741,10 +739,10 @@ def get_type_iv_practice_source_rows(
 
             raw_shared_deck_id = source.get('shared_deck_id')
             shared_deck_id = int(raw_shared_deck_id or 0) if raw_shared_deck_id is not None else 0
-            representative_front = str(row[2] or '')
+            tag_path = str(row[2] or '')
             generator_details = generator_details_by_shared_id.get(shared_deck_id) or {}
-            if not generator_details and representative_front:
-                generator_details = generator_details_by_front.get(representative_front) or {}
+            if not generator_details and tag_path:
+                generator_details = generator_details_by_tag_path.get(tag_path) or {}
             resolved_shared_deck_id = int(generator_details.get('shared_deck_id') or shared_deck_id or 0)
             generator_code = str(generator_details.get('code') or '').strip()
             if include_generator_code and not generator_code:
@@ -760,7 +758,7 @@ def get_type_iv_practice_source_rows(
                 'active_card_count': 1,
                 'skipped_card_count': 0,
                 'representative_card_id': representative_card_id,
-                'representative_front': representative_front,
+                'tag_path': tag_path,
                 'generator_code': generator_code if include_generator_code else '',
                 'is_multichoice_only': bool(generator_details.get('is_multichoice_only')),
                 'is_orphan': is_orphan,

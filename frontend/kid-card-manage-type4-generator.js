@@ -16,9 +16,14 @@ function placeType4GeneratorRerun() {
     if (type4GeneratorSamples && runType4GeneratorPreviewBtn) {
         type4GeneratorSamples.appendChild(runType4GeneratorPreviewBtn);
     }
+    requestAnimationFrame(() => updateCompactPopoverLayout?.());
 }
 
 function restoreType4GeneratorPanel() {
+    for (const code of [type4GeneratorCodeText, type4GeneratorCodeEditor]) {
+        code?.style.removeProperty('height');
+        code?.style.removeProperty('max-height');
+    }
     if (runType4GeneratorPreviewBtn) type4GeneratorRerunHome.appendChild(runType4GeneratorPreviewBtn);
     if (type4GeneratorSamples && type4GeneratorSamples.parentElement !== type4GeneratorSamplesHome) {
         type4GeneratorSamplesHome.appendChild(type4GeneratorSamples);

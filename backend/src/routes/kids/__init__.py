@@ -55,7 +55,6 @@ from src.services.writing_candidates import (
 )
 from src.services.practice_session import build_special_session_ready_payload
 from src.services.shared_deck_queries import (
-    find_shared_type_iv_representative_label_conflict,
     get_allowed_shared_deck_first_tags,
     get_kid_materialized_shared_decks_by_first_tag,
     get_shared_deck_behavior_type_from_raw_tags,
@@ -120,7 +119,6 @@ from src.services.shared_deck_normalize import (
     normalize_shared_deck_fronts,
     normalize_shared_deck_ids,
     normalize_shared_deck_tag,
-    normalize_type_iv_display_label,
     normalize_type_iv_generator_code,
     normalize_type_iv_multichoice_only,
     parse_shared_deck_tag_with_comment,
@@ -143,7 +141,6 @@ from src.services.type4_print_layout import (
 
 
 
-from src.services.shared_deck_materialize import sync_materialized_shared_deck_metadata_for_all_kids
 
 
 from src.services.kid_category_config import (
@@ -800,7 +797,7 @@ def get_decks_for_scope(kid_id, category):
             counts_by_source = distribute_type_iv_count_across_sources(practice_sources, total_session_count)
             readiness_decks = [{
                 'key': f"source_{int(source['source_key'])}",
-                'label': str(source.get('representative_front') or source.get('local_name') or ''),
+                'label': str(source.get('tag_path') or source.get('local_name') or ''),
                 'deck_id': int(source['local_deck_id']),
                 'shared_deck_id': source.get('shared_deck_id'),
                 'total_cards': 1,

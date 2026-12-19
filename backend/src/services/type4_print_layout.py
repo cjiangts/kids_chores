@@ -354,7 +354,7 @@ def build_type_iv_print_sheet_layout_payload(
         deck_info = deck_rows_by_id.get(shared_deck_id)
         if not deck_info:
             raise ValueError(f'rows[{index}] references a deck outside this category')
-        display_name = str(deck_info.get('representative_front') or deck_info.get('name') or '').strip()
+        display_name = str(deck_info.get('tag_path') or deck_info.get('name') or '').strip()
         if not display_name:
             display_name = f'Deck {shared_deck_id}'
 
@@ -386,7 +386,7 @@ def build_type_iv_print_sheet_layout_payload(
             cell_design = build_shared_deck_print_cell_design(definition.get('cell_design'))
             if not cell_design:
                 raise ValueError(
-                    f'"{str(deck_info.get("representative_front") or deck_info.get("name") or shared_deck_id)}" '
+                    f'"{str(deck_info.get("tag_path") or deck_info.get("name") or shared_deck_id)}" '
                     'does not have a saved cell design'
                 )
             scale = normalize_type_iv_print_sheet_row_scale(row.get('scale', 1))

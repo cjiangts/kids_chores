@@ -4,7 +4,7 @@
  * Loads one deck by id, renders its metadata + cards, and exposes:
  *   - Read-only metadata header (id/name/tags/behavior/createdAt/count)
  *   - CSV preview/apply for static-deck card edits
- *   - Rename-tags modal (re-derives deck name from tags)
+ *   - Inline tag editor (re-derives deck name from tags)
  *   - Type-IV generator code editor (Ace) + preview samples
  *   - Type-IV cell design modal (visual layout config for print sheets)
  *
@@ -13,7 +13,7 @@
  *     1. DOM refs + state
  *     2. Bootstrap (DOMContentLoaded → ensureFamily → loadDeck → renderDeck)
  *     3. Card CSV preview / apply flow
- *     4. Rename-tags modal
+ *     4. Inline tag editor
  *     5. Display formatters + toast helpers
  *     6. Type-IV generator editor (state, preview, save)
  *     7. Type-IV cell design modal
@@ -34,7 +34,6 @@ const cardCountText = document.getElementById('cardCountText');
 const editorSectionTitle = document.getElementById('editorSectionTitle');
 const staticDeckEditor = document.getElementById('staticDeckEditor');
 const type4DeckEditor = document.getElementById('type4DeckEditor');
-const type4RepresentativeLabelText = document.getElementById('type4RepresentativeLabelText');
 const type4IsMultichoiceOnlyInput = document.getElementById('type4IsMultichoiceOnlyInput');
 const type4GeneratorCodeText = document.getElementById('type4GeneratorCodeText');
 const saveType4GeneratorBtn = document.getElementById('saveType4GeneratorBtn');
@@ -59,15 +58,19 @@ const errorMessage = document.getElementById('errorMessage');
 const renameDeckTagsBtn = document.getElementById('renameDeckTagsBtn');
 const cloneDeckBtn = document.getElementById('cloneDeckBtn');
 const deleteDeckBtn = document.getElementById('deleteDeckBtn');
-const renameTagsModal = document.getElementById('renameTagsModal');
+const renameTagsEditor = document.getElementById('renameTagsEditor');
 const cancelRenameTagsBtn = document.getElementById('cancelRenameTagsBtn');
 const saveRenameTagsBtn = document.getElementById('saveRenameTagsBtn');
 const renameFixedFirstTag = document.getElementById('renameFixedFirstTag');
-const renameNewTagInput = document.getElementById('renameNewTagInput');
-const renameAddTagBtn = document.getElementById('renameAddTagBtn');
-const renameTagsContainer = document.getElementById('renameTagsContainer');
-const renameDeckNamePreview = document.getElementById('renameDeckNamePreview');
-const renameNameStatus = document.getElementById('renameNameStatus');
+const deckTagSummary = document.getElementById('deckTagSummary');
+const tagEditor = mountDeckTagEditor(document.getElementById('deckTagEditor'), {
+    onAdd: addRenameExtraTagFromInput,
+    onRemove: removeRenameExtraTag,
+    onConfirm: saveRenamedTags,
+    onCancel: closeRenameTagsEditor,
+});
+const { input: renameNewTagInput, addButton: renameAddTagBtn, chips: renameTagsContainer,
+    name: renameDeckNamePreview } = tagEditor;
 const renameTagsError = document.getElementById('renameTagsError');
 const deckEditHelp = document.getElementById('deckEditHelp');
 const deckCategoryCommon = window.DeckCategoryCommon;
@@ -248,7 +251,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
     if (renameDeckTagsBtn) {
         renameDeckTagsBtn.addEventListener('click', () => {
-            openRenameTagsModal();
+            openRenameTagsEditor();
         });
     }
     if (deleteDeckBtn) {
@@ -257,43 +260,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         });
     }
     if (cancelRenameTagsBtn) {
-        cancelRenameTagsBtn.addEventListener('click', closeRenameTagsModal);
+        cancelRenameTagsBtn.addEventListener('click', () => closeRenameTagsEditor());
     }
     if (saveRenameTagsBtn) {
         saveRenameTagsBtn.addEventListener('click', async () => {
             await saveRenamedTags();
-        });
-    }
-    if (renameAddTagBtn) {
-        renameAddTagBtn.addEventListener('click', () => {
-            addRenameExtraTagFromInput();
-        });
-    }
-    if (renameNewTagInput) {
-        renameNewTagInput.addEventListener('keydown', (event) => {
-            if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-                event.preventDefault();
-                void saveRenamedTags();
-                return;
-            }
-            if (event.key === 'Enter') {
-                event.preventDefault();
-                addRenameExtraTagFromInput();
-                return;
-            }
-            if (event.key === 'Escape') {
-                event.preventDefault();
-                closeRenameTagsModal();
-            }
-        });
-    }
-    if (renameTagsContainer) {
-        renameTagsContainer.addEventListener('click', (event) => {
-            const target = event.target.closest('button[data-remove-rename-tag]');
-            if (!target) {
-                return;
-            }
-            removeRenameExtraTag(target.getAttribute('data-remove-rename-tag'));
         });
     }
     if (regenType4ExamplesBtn) {
@@ -342,7 +313,6 @@ document.addEventListener('DOMContentLoaded', async () => {
     });
     document.addEventListener('keydown', (event) => {
         if (event.key !== 'Escape') return;
-        if (!renameTagsModal?.classList.contains('hidden')) return;
         const cellDesignModal = document.getElementById('cellDesignModal');
         if (cellDesignModal && !cellDesignModal.classList.contains('hidden')) {
             closeType4CellDesignModal();
@@ -428,6 +398,15 @@ async function loadDeck() {
     }
 }
 
+function renderDeckIdentity(deck) {
+    deckNameText.textContent = String(deck.name || '');
+    deckTagsText.innerHTML = renderDeckTagsHtml(
+        Array.isArray(deck.tags) ? deck.tags.slice(1) : [],
+        Array.isArray(deck.tag_labels) ? deck.tag_labels.slice(1) : [],
+    );
+    deckTagsText.querySelectorAll('.shared-tag-filter-chip').forEach((chip) => chip.classList.add('paradigm-note'));
+}
+
 function renderDeck(payload) {
     const deck = payload && typeof payload === 'object' ? payload.deck : null;
     const cards = Array.isArray(payload && payload.cards) ? payload.cards : [];
@@ -443,14 +422,11 @@ function renderDeck(payload) {
     currentDeck = deck;
     const behaviorType = String(deck.behavior_type || '').trim().toLowerCase();
     const isTypeIV = behaviorType === 'type_iv';
+    updateCloneDeckButton(deck, isTypeIV);
 
     deckMeta.classList.remove('hidden');
     deckIdText.textContent = String(deck.deck_id || deckId);
-    deckNameText.textContent = String(deck.name || '');
-    deckTagsText.innerHTML = renderDeckTagsHtml(
-        Array.isArray(deck.tags) ? deck.tags.slice(1) : [],
-        Array.isArray(deck.tag_labels) ? deck.tag_labels.slice(1) : [],
-    );
+    renderDeckIdentity(deck);
     if (deckBehaviorText) {
         deckBehaviorText.textContent = formatBehaviorType(behaviorType);
     }
@@ -493,16 +469,12 @@ function renderDeck(payload) {
         cardsSection.classList.toggle('hidden', isTypeIV);
     }
     if (isTypeIV) {
-        const representativeLabel = cards.length > 0 ? String(cards[0].front || '').trim() : '';
         currentType4SavedGeneratorCode = normalizeType4GeneratorCodeText(
             String(generatorDefinition && generatorDefinition.code ? generatorDefinition.code : '')
         );
         currentType4CellDesign = generatorDefinition && generatorDefinition.cell_design
             ? normalizeSavedType4CellDesign(generatorDefinition.cell_design)
             : null;
-        if (type4RepresentativeLabelText) {
-            type4RepresentativeLabelText.textContent = representativeLabel || '-';
-        }
         if (type4GeneratorCodeText) {
             type4GeneratorCodeText.value = currentType4SavedGeneratorCode;
         }
@@ -544,7 +516,7 @@ function updateCloneDeckButton(deck, isTypeIV) {
     if (!cloneDeckBtn) {
         return;
     }
-    if (!isTypeIV) {
+    if (!isSuperFamily || !isTypeIV) {
         cloneDeckBtn.classList.add('hidden');
         cloneDeckBtn.setAttribute('aria-hidden', 'true');
         return;
@@ -838,7 +810,7 @@ function setMutating(isBusy) {
 }
 
 // =====================================================================
-// === 4. Rename-tags modal
+// === 4. Inline tag editor
 // =====================================================================
 function setRenameBusy(isBusy) {
     isRenamingTags = Boolean(isBusy);
@@ -858,7 +830,7 @@ function setRenameBusy(isBusy) {
         renameDeckTagsBtn.disabled = isRenamingTags || isMutating;
     }
     if (renameTagsContainer) {
-        renameTagsContainer.querySelectorAll('button[data-remove-rename-tag]').forEach((btn) => {
+        renameTagsContainer.querySelectorAll('button[data-tag]').forEach((btn) => {
             btn.disabled = isRenamingTags;
         });
     }
@@ -969,28 +941,7 @@ function removeRenameExtraTag(tag) {
 }
 
 function renderRenameExtraTags() {
-    if (!renameTagsContainer) {
-        return;
-    }
-    if (renameExtraTags.length === 0) {
-        renameTagsContainer.innerHTML = '';
-        return;
-    }
-    renameTagsContainer.innerHTML = renameExtraTags.map((item) => {
-        const label = deckCategoryCommon.formatDeckTagLabel(item.tag, item.comment);
-        const tag = String(item.tag || '').trim();
-        return `
-            <span class="shared-tag-filter-chip">
-                ${escapeHtml(label)}
-                <button
-                    type="button"
-                    class="shared-tag-filter-chip-remove"
-                    data-remove-rename-tag="${escapeHtml(tag)}"
-                    aria-label="Remove ${escapeHtml(label)}"
-                >${icon('x', { size: 14 })}</button>
-            </span>
-        `;
-    }).join('');
+    tagEditor.render(getCurrentDeckFirstTag(), renameExtraTags);
 }
 
 function isRenameConfigUnchanged(payload) {
@@ -1002,35 +953,27 @@ function isRenameConfigUnchanged(payload) {
     return currentLabels.every((value, index) => value === nextLabels[index]);
 }
 
-function openRenameTagsModal() {
-    if (!currentDeck || !renameTagsModal) {
-        return;
-    }
+function openRenameTagsEditor() {
+    if (!currentDeck || !isSuperFamily || isMutating || isRenamingTags) return;
     renameExtraTags = getCurrentDeckSecondaryTagConfigs();
-    if (renameFixedFirstTag) {
-        renameFixedFirstTag.textContent = getCurrentDeckFirstTag() || '-';
-    }
-    if (renameNewTagInput) {
-        renameNewTagInput.value = '';
-    }
+    renameFixedFirstTag.textContent = getCurrentDeckFirstTag() || '-';
+    renameNewTagInput.value = '';
     renderRenameExtraTags();
-    showRenameTagsError('');
     updateRenameTagsPreview();
-    renameTagsModal.classList.remove('hidden');
-    renameTagsModal.setAttribute('aria-hidden', 'false');
-    document.body.classList.add('modal-open');
-    window.setTimeout(() => {
-        renameNewTagInput?.focus();
-    }, 0);
+    deckTagSummary.classList.add('hidden');
+    renameDeckTagsBtn.setAttribute('aria-expanded', 'true');
+    renameTagsEditor.classList.remove('hidden');
+    renameNewTagInput.focus();
+    tagEditor.loadSuggestions().catch(error => console.error('Error loading tag suggestions:', error));
 }
 
-function closeRenameTagsModal(force = false) {
-    if (!renameTagsModal || (isRenamingTags && !force)) {
-        return;
-    }
-    renameTagsModal.classList.add('hidden');
-    renameTagsModal.setAttribute('aria-hidden', 'true');
-    document.body.classList.remove('modal-open');
+function closeRenameTagsEditor() {
+    if (isRenamingTags) return;
+    renameNameCheckToken++;
+    renameTagsEditor.classList.add('hidden');
+    deckTagSummary.classList.remove('hidden');
+    renameDeckTagsBtn.setAttribute('aria-expanded', 'false');
+    renameDeckTagsBtn.focus();
     showRenameTagsError('');
     if (renameNameCheckTimer) {
         window.clearTimeout(renameNameCheckTimer);
@@ -1039,9 +982,8 @@ function closeRenameTagsModal(force = false) {
 }
 
 function updateRenameTagsPreview() {
-    if (!renameDeckNamePreview || !renameNameStatus) {
-        return;
-    }
+    renameNameCheckToken++;
+    window.clearTimeout(renameNameCheckTimer);
     try {
         const parsed = buildRenameTagPayload();
         renameDeckNamePreview.textContent = parsed.generatedName || '(auto)';
@@ -1078,12 +1020,7 @@ function showRenameTagsError(message) {
 }
 
 function setRenameNameStatus(text, state) {
-    if (!renameNameStatus) {
-        return;
-    }
-    renameNameStatus.textContent = String(text || '').trim();
-    renameNameStatus.classList.remove('is-ok', 'is-error', 'is-note');
-    renameNameStatus.classList.add(`is-${state}`);
+    tagEditor.setStatus(text, state);
     if (saveRenameTagsBtn && !isRenamingTags) {
         saveRenameTagsBtn.disabled = state !== 'ok';
     }
@@ -1123,21 +1060,6 @@ function scheduleRenameNameAvailabilityCheck() {
         renameNameCheckTimer = null;
         void checkRenameNameAvailability();
     }, 180);
-}
-
-async function ensureRenameNameAvailable() {
-    if (!hasEnoughRenameTags()) {
-        renameNameAvailable = false;
-        renameLastNameChecked = '';
-        setRenameNameStatus('Add tag.', 'note');
-        return false;
-    }
-    const currentName = buildRenameTagPayload().generatedName;
-    if (renameNameAvailable !== null && renameLastNameChecked === currentName) {
-        return renameNameAvailable;
-    }
-    await checkRenameNameAvailability();
-    return renameNameAvailable === true;
 }
 
 async function checkRenameNameAvailability() {
@@ -1183,7 +1105,7 @@ async function checkRenameNameAvailability() {
 }
 
 async function saveRenamedTags() {
-    if (!currentDeck || isRenamingTags) {
+    if (!currentDeck || isRenamingTags || isMutating || saveRenameTagsBtn.disabled) {
         return;
     }
     showError('');
@@ -1196,9 +1118,7 @@ async function saveRenamedTags() {
         showRenameTagsError(error.message || 'Invalid tag path.');
         return;
     }
-    const available = await ensureRenameNameAvailable();
-    if (!available) {
-        showRenameTagsError('Deck tags are not available. Fix the tag path and try again.');
+    if (!renameNameAvailable || renameLastNameChecked !== parsed.generatedName || isRenameConfigUnchanged(parsed)) {
         return;
     }
 
@@ -1213,17 +1133,19 @@ async function saveRenamedTags() {
         if (!response.ok) {
             throw new Error(result.error || `Failed to rename tags (HTTP ${response.status})`);
         }
-        closeRenameTagsModal(true);
+        Object.assign(currentDeck, result.deck);
+        renderDeckIdentity(currentDeck);
         showSuccess(
             `Tags updated. Synced ${Number(result.updated_deck_count || 0)} materialized deck(s) across ${Number(result.updated_kid_count || 0)} kid DB(s).`
         );
-        await loadDeck();
     } catch (error) {
         console.error('Error renaming deck tags:', error);
         showRenameTagsError(error.message || 'Failed to rename deck tags.');
+        return;
     } finally {
         setRenameBusy(false);
     }
+    closeRenameTagsEditor();
 }
 
 // =====================================================================
@@ -1332,7 +1254,7 @@ function renderType4PreviewExamples(samples) {
     }
     const list = Array.isArray(samples) ? samples : [];
     if (list.length === 0) {
-        type4PreviewExamples.innerHTML = '<p class="muted-help-text">Click Generate Example to preview this deck.</p>';
+        type4PreviewExamples.innerHTML = '<p class="paradigm-note">Click Generate Example to preview this deck.</p>';
         return;
     }
     type4PreviewExamples.innerHTML = list.map((sample, index) => {
@@ -1341,9 +1263,9 @@ function renderType4PreviewExamples(samples) {
         const distractors = Array.isArray(sample && sample.distractors) ? sample.distractors : [];
         const distractorText = distractors.length > 0
             ? distractors.map((item) => `<code>${escapeHtml(item)}</code>`).join(', ')
-            : '<span class="muted-help-text">None</span>';
+            : '<span class="paradigm-note">None</span>';
         return `
-            <div class="type4-preview-item">
+            <div class="type4-preview-item paradigm-row-label">
                 <div><strong>Example ${index + 1}:</strong> <code>${escapeHtml(prompt)}</code></div>
                 <div><strong>Answer:</strong> <code>${escapeHtml(answer)}</code></div>
                 <div><strong>Distractors:</strong> ${distractorText}</div>
@@ -1409,7 +1331,7 @@ function showOrHideType4ValidateTestBox(hasValidate) {
 }
 
 async function saveType4GeneratorCode() {
-    if (isSavingType4Generator || !isType4GeneratorDirty()) {
+    if (isMutating || isSavingType4Generator || !isType4GeneratorDirty()) {
         return;
     }
     const generatorCode = getCurrentType4GeneratorCode();

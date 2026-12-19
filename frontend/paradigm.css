@@ -1019,6 +1019,12 @@ h2.paradigm-panel-title,
     overflow-wrap: anywhere;
 }
 
+.paradigm-compact-table :is(th, td) {
+    font-size: var(--paradigm-list-item-sub-font-size);
+    font-weight: var(--paradigm-list-item-sub-font-weight);
+    line-height: var(--paradigm-list-item-sub-line-height);
+}
+
 .paradigm-text-icon-btn {
     appearance: none;
     display: inline-flex;

@@ -276,7 +276,7 @@ function buildExpandedCardPreviewMarkup(card, options = {}) {
         classes.push('chinese');
     }
     const innerHtml = `
-        <span class="expanded-card-preview-text">${renderMathHtml(text)}</span>
+        <span class="${isType4Behavior() ? 'paradigm-row-label' : 'expanded-card-preview-text'}">${renderMathHtml(text)}</span>
         <span class="expanded-card-preview-badge">${escapeHtml(String(totalPracticed))}</span>
     `;
     const reportHref = String(options.reportHref || '').trim();
@@ -392,7 +392,12 @@ function buildType4RepresentativeCardMarkup(card, options = {}) {
 }
 
 function getCompactCardText(card) {
-    return String(card && (card.front || card.back || '')).trim();
+    const text = String(card && (card.front || card.back || '')).trim();
+    if (!isType4Behavior()) return text;
+    const tags = Array.isArray(card?.source_deck_tags) ? card.source_deck_tags : [];
+    return tags.length > 1
+        ? tags.slice(1).map((raw) => window.DeckCategoryCommon.parseDeckTagInput(raw).comment || String(raw)).join(' · ')
+        : stripCategoryFirstTagFromName(text);
 }
 
 function buildCompactCardMarkup(card, options = {}) {
@@ -560,6 +565,11 @@ function applyChineseCardFrontUniformSize() {
 
 const CARD_RENDER_CHUNK_SIZE = 20;
 let activeCardChunkObserver = null;
+let updateCompactPopoverLayout = null;
+
+window.addEventListener('resize', () => updateCompactPopoverLayout?.());
+window.addEventListener('scroll', () => updateCompactPopoverLayout?.(), { passive: true });
+window.visualViewport?.addEventListener('resize', () => updateCompactPopoverLayout?.());
 
 function renderCompactCardPopover(card, queueHighlight) {
     if (!cardsGrid || !card) {
@@ -598,9 +608,30 @@ function renderCompactCardPopover(card, queueHighlight) {
         const mobileNav = window.matchMedia?.('(max-width: 899px)').matches
             ? document.querySelector('.kid-app-nav')
             : null;
+        const viewport = window.visualViewport;
+        const viewportTop = viewport?.offsetTop || 0;
+        const viewportBottom = viewportTop + (viewport?.height || window.innerHeight) - 12;
         const availableBottom = mobileNav
-            ? mobileNav.getBoundingClientRect().top - 8
-            : window.innerHeight - 12;
+            ? Math.min(mobileNav.getBoundingClientRect().top - 8, viewportBottom)
+            : viewportBottom;
+        if (isType4Behavior()) {
+            const spaceBelow = Math.max(0, availableBottom - triggerRect.bottom - 8);
+            const spaceAbove = Math.max(0, triggerRect.top - viewportTop - 20);
+            const opensUp = spaceBelow < Math.min(240, spaceAbove);
+            const height = opensUp ? spaceAbove : spaceBelow;
+            const top = opensUp ? triggerRect.top - gridRect.top - height - 8 : belowTop;
+            popover.classList.toggle('opens-up', opensUp);
+            popover.style.setProperty('--type4-popover-height', `${height}px`);
+            popover.style.top = `${top}px`;
+            const code = popover.querySelector('.type4-generator-code-editor:not(.hidden), .type4-generator-code:not(.hidden)');
+            if (code) {
+                const bottomPadding = parseFloat(getComputedStyle(code.closest('.card-item')).paddingBottom) || 0;
+                code.style.height = `${Math.max(80, height - (code.getBoundingClientRect().top - popover.getBoundingClientRect().top) - bottomPadding - 2)}px`;
+                code.style.maxHeight = 'none';
+            }
+            type4GeneratorAceViewer?.resize();
+            return;
+        }
         const popoverHeight = popover.getBoundingClientRect().height;
         const belowBottom = gridRect.top + belowTop + popoverHeight;
         const opensUp = belowBottom > availableBottom;
@@ -610,6 +641,7 @@ function renderCompactCardPopover(card, queueHighlight) {
         popover.classList.toggle('opens-up', opensUp);
         popover.style.top = `${top}px`;
     };
+    updateCompactPopoverLayout = placePopover;
     if (typeof requestAnimationFrame === 'function') {
         requestAnimationFrame(placePopover);
     } else {
@@ -701,6 +733,7 @@ function renderCardsInChunks(totalCount, buildItemHtml, postBatchHook, options =
 }
 
 function displayCards(cards) {
+    updateCompactPopoverLayout = null;
     syncSourceDeckFilterMenu();
     restoreType4GeneratorPanel();
     sortedCards = getSortedCardsForDisplay(cards);

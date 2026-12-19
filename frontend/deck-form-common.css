@@ -1,0 +1,58 @@
+.deck-tag-editor {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.55rem;
+}
+
+.deck-tag-entry {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.deck-tag-entry input {
+    flex: 1;
+    min-width: 0;
+}
+
+.deck-tag-editor [role="status"]:empty {
+    display: none;
+}
+
+.deck-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    overflow-wrap: anywhere;
+}
+
+.deck-tag {
+    background: #eef3ff;
+    color: #2f3c7e;
+    border-radius: 999px;
+    padding: 0.35rem 0.7rem;
+    font-size: var(--paradigm-list-item-sub-font-size);
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+.deck-tag button {
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    color: #2f3c7e;
+    font-size: 0.92rem;
+    line-height: 1;
+    padding: 0;
+}
+
+.deck-tag.deck-tag-locked {
+    background: #f0f3fa;
+    color: #5a6478;
+    border: 1px dashed #c7cee0;
+}
+
+.deck-tag.deck-tag-locked svg {
+    color: #7a8499;
+}

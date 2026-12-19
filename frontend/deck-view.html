@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="subject-icons.css">
     <link rel="stylesheet" href="kid-app-navigation.css">
     <link rel="stylesheet" href="type4-cell-design-common.css">
+    <link rel="stylesheet" href="deck-form-common.css">
 </head>
 <body class="manage-page">
     <div class="container deck-page">
@@ -35,21 +36,33 @@
                 <h2 class="paradigm-panel-title">
                     <span class="paradigm-panel-title-icon"><span class="icon" data-icon="info" data-icon-size="18"></span></span>
                     <span class="paradigm-panel-heading">Deck Metadata</span>
-                    <button type="button" id="deleteDeckBtn" class="paradigm-icon-btn paradigm-panel-action paradigm-panel-action--circle is-danger" aria-label="Delete deck" title="Delete deck"><span class="icon" data-icon="trash" data-icon-size="16"></span></button>
+                    <span class="paradigm-row-action-group paradigm-panel-action">
+                        <a id="cloneDeckBtn" class="paradigm-btn paradigm-btn--pill hidden" aria-label="Duplicate deck" title="Create a new deck from this deck"><span class="icon" data-icon="copy" aria-hidden="true"></span><span>Duplicate</span></a>
+                        <button type="button" id="deleteDeckBtn" class="paradigm-btn paradigm-btn--pill is-danger" aria-label="Delete deck" title="Delete deck"><span class="icon" data-icon="trash" aria-hidden="true"></span><span>Delete</span></button>
+                    </span>
                 </h2>
                 <div id="deckMeta" class="paradigm-form-grid paradigm-compact-form hidden">
-                    <div class="form-group paradigm-form-field"><label>Deck ID</label><span id="deckIdText"></span></div>
-                    <div class="form-group paradigm-form-field"><label>Name</label><code id="deckNameText"></code></div>
-                    <div class="form-group paradigm-form-field paradigm-form-span-full">
-                        <label>Tags</label>
-                        <div class="paradigm-row-action-group">
-                            <span id="deckTagsText" class="shared-tag-filter-chips"></span>
-                            <button type="button" id="renameDeckTagsBtn" class="paradigm-icon-btn paradigm-panel-action--circle" aria-label="Rename tags" title="Rename tags"><span class="icon" data-icon="pencil" data-icon-size="16"></span></button>
+                    <div class="paradigm-form-field paradigm-stack"><span class="paradigm-note">Deck ID</span><span id="deckIdText" class="paradigm-row-label"></span></div>
+                    <div class="paradigm-form-field paradigm-stack"><span class="paradigm-note">Name</span><span id="deckNameText" class="paradigm-row-label"></span></div>
+                    <div class="paradigm-form-field paradigm-stack paradigm-form-span-full">
+                        <span class="paradigm-note">Tags</span>
+                        <div id="deckTagSummary" class="deck-meta-tags">
+                            <span id="deckTagsText"></span>
+                            <button type="button" id="renameDeckTagsBtn" aria-controls="renameTagsEditor" aria-expanded="false" class="paradigm-text-icon-btn" aria-label="Rename tags" title="Rename tags"><span class="icon" data-icon="pencil" data-icon-size="12" aria-hidden="true"></span></button>
+                        </div>
+                        <div id="renameTagsEditor" class="paradigm-stack hidden">
+                            <div class="paradigm-note">Subject: <span id="renameFixedFirstTag" class="paradigm-row-label"></span></div>
+                            <div id="deckTagEditor" class="deck-tag-editor"></div>
+                            <div id="renameTagsError" class="error hidden" role="alert"></div>
+                            <div class="paradigm-edit-actions">
+                                <button type="button" id="cancelRenameTagsBtn" class="paradigm-edit-action paradigm-edit-action--cancel">Cancel</button>
+                                <button type="button" id="saveRenameTagsBtn" class="paradigm-edit-action paradigm-edit-action--confirm"><span class="btn-label">Confirm</span></button>
+                            </div>
                         </div>
                     </div>
-                    <div class="form-group paradigm-form-field"><label>Behavior</label><span id="deckBehaviorText"></span></div>
-                    <div class="form-group paradigm-form-field"><label>Created</label><span id="deckCreatedAtText"></span></div>
-                    <div class="form-group paradigm-form-field"><label>Cards</label><span id="cardCountText"></span></div>
+                    <div class="paradigm-form-field paradigm-stack"><span class="paradigm-note">Behavior</span><span id="deckBehaviorText" class="paradigm-row-label"></span></div>
+                    <div class="paradigm-form-field paradigm-stack"><span class="paradigm-note">Created</span><span id="deckCreatedAtText" class="paradigm-row-label"></span></div>
+                    <div class="paradigm-form-field paradigm-stack"><span class="paradigm-note">Cards</span><span id="cardCountText" class="paradigm-row-label"></span></div>
                 </div>
             </section>
 
@@ -59,45 +72,44 @@
                     <span id="editorSectionTitle" class="paradigm-panel-heading">Edit Cards</span>
                 </h2>
                 <div id="staticDeckEditor">
-                    <p id="deckEditHelp" class="muted-help-text">Edit cards as <code>front,back</code> (one per line). Spaces around <code>front</code>/<code>back</code> are automatically trimmed.</p>
+                    <p id="deckEditHelp" class="paradigm-note">Edit cards as <code>front,back</code> (one per line). Spaces around <code>front</code>/<code>back</code> are automatically trimmed.</p>
                     <textarea id="cardsInput" class="deck-csv-textarea input-mono" placeholder="1+1,2&#10;2+3,5"></textarea>
                     <div class="paradigm-input-action-row">
-                        <button type="button" id="previewCsvBtn" class="paradigm-btn"><span data-icon="eye" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Preview Changes</span></button>
-                        <button type="button" id="resetCsvBtn" class="paradigm-btn"><span data-icon="rotate-ccw" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Reset</span></button>
+                        <button type="button" id="previewCsvBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="eye" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Preview Changes</span></button>
+                        <button type="button" id="resetCsvBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="rotate-ccw" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Reset</span></button>
                     </div>
                 </div>
                 <div id="type4DeckEditor" class="hidden">
-                    <p class="muted-help-text"><strong>Representative label:</strong> <span id="type4RepresentativeLabelText"></span></p>
-                    <label class="toggle-row mt-07" for="type4IsMultichoiceOnlyInput">
+                    <label class="toggle-row section-stack-tight" for="type4IsMultichoiceOnlyInput">
                         <input type="checkbox" id="type4IsMultichoiceOnlyInput">
-                        <span class="toggle-copy">
+                        <span class="toggle-copy paradigm-stack">
                             <strong>Always multiple choice</strong>
-                            <span>Use answer buttons for this deck even if the kid selected typing mode.</span>
+                            <small class="paradigm-note">Use answer buttons for this deck even if the kid selected typing mode.</small>
                         </span>
                         <span class="toggle-switch"></span>
                     </label>
                     <textarea id="type4GeneratorCodeText" class="deck-csv-textarea input-mono" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
                     <div id="type4GeneratorCodeEditor" class="shared-ace-editor hidden"></div>
                     <div class="paradigm-input-action-row">
-                        <button type="button" id="saveType4GeneratorBtn" class="paradigm-btn"><span data-icon="save" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Save Generator</span></button>
+                        <button type="button" id="saveType4GeneratorBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="save" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Save Generator</span></button>
                     </div>
-                    <div class="type4-preview-head">
-                        <strong>Example results</strong>
-                        <button type="button" id="regenType4ExamplesBtn" class="paradigm-btn"><span data-icon="sparkles" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Generate Example</span></button>
+                    <div class="type4-preview-head paradigm-panel-title">
+                        <span class="paradigm-panel-heading">Example results</span>
+                        <button type="button" id="regenType4ExamplesBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="sparkles" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Generate Example</span></button>
                     </div>
                     <div id="type4PreviewExamples" class="type4-preview-list">
-                        <p class="muted-help-text">Click Generate Example to preview this deck.</p>
+                        <p class="paradigm-note">Click Generate Example to preview this deck.</p>
                     </div>
                     <div id="type4ValidateTestContainer" class="hidden"></div>
                     <div class="type4-cell-design-panel">
-                        <div class="type4-preview-head">
-                            <strong>Printable Cell</strong>
-                            <button type="button" id="openType4CellDesignBtn" class="paradigm-btn"><span data-icon="layout-grid" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Design Cell</span></button>
-                            <button type="button" id="clearType4CellDesignBtn" class="paradigm-btn hidden"><span data-icon="x" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Clear</span></button>
+                        <div class="type4-preview-head paradigm-panel-title">
+                            <span class="paradigm-panel-heading">Printable Cell</span>
+                            <button type="button" id="openType4CellDesignBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="layout-grid" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Design Cell</span></button>
+                            <button type="button" id="clearType4CellDesignBtn" class="paradigm-btn paradigm-btn--pill hidden"><span data-icon="x" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Clear</span></button>
                         </div>
-                        <p id="type4CellDesignStatusText" class="muted-help-text">No printable cell design saved yet.</p>
+                        <p id="type4CellDesignStatusText" class="paradigm-note">No printable cell design saved yet.</p>
                         <div id="type4CellDesignPreview" class="type4-cell-design-preview hidden"></div>
-                        <p class="muted-help-text mt-07">
+                        <p class="paradigm-note mt-07">
                             Printable Worksheets (Math Problems) uses this saved cell when building sheets.
                         </p>
                     </div>
@@ -109,9 +121,9 @@
                     <span class="paradigm-panel-title-icon"><span class="icon" data-icon="layers" data-icon-size="18"></span></span>
                     <span class="paradigm-panel-heading">Cards</span>
                 </h2>
-                <div id="emptyState" class="muted-help-text hidden">No cards in this deck.</div>
+                <div id="emptyState" class="paradigm-note hidden">No cards in this deck.</div>
                 <div id="tableWrap" class="deck-table-wrap hidden">
-                    <table class="deck-table">
+                    <table class="deck-table paradigm-compact-table">
                         <thead>
                             <tr>
                                 <th class="table-col-120">Status</th>
@@ -126,55 +138,18 @@
                     </table>
                 </div>
                 <div class="paradigm-input-action-row">
-                    <button type="button" id="applyCsvBtn" class="paradigm-btn"><span data-icon="check" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Apply Changes</span></button>
+                    <button type="button" id="applyCsvBtn" class="paradigm-btn paradigm-btn--pill"><span data-icon="check" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Apply Changes</span></button>
                 </div>
             </section>
 
-            <div id="successMessage" class="success hidden"></div>
+            <div id="successMessage" class="paradigm-feedback paradigm-feedback--success hidden"></div>
             <div id="errorMessage" class="error hidden"></div>
         </main>
     </div>
 
-    <div id="renameTagsModal" class="modal hidden" aria-hidden="true">
-        <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="renameTagsModalTitle">
-            <div class="paradigm-panel-title">
-                <h2 id="renameTagsModalTitle"><span class="icon" data-icon="pencil" data-icon-size="22"></span> Rename Tags</h2>
-            </div>
-            <div class="paradigm-form-grid paradigm-compact-form">
-                <div class="form-group paradigm-form-field">
-                    <label>Subject</label>
-                    <div id="renameFixedFirstTag" class="shared-tag-filter-chip"></div>
-                </div>
-                <div class="form-group paradigm-form-field paradigm-form-span-full">
-                    <label for="renameNewTagInput">Add tag</label>
-                    <div class="paradigm-row-action-group paradigm-row-action-group--stretch">
-                        <input
-                            type="text"
-                            id="renameNewTagInput"
-                            class="paradigm-input"
-                            placeholder="e.g. unit3, week8, >100"
-                        >
-                        <button type="button" id="renameAddTagBtn" class="paradigm-btn"><span data-icon="plus" data-icon-size="16" data-icon-stroke="2.2"></span><span class="btn-label">Add Tag</span></button>
-                    </div>
-                    <div id="renameTagsContainer" class="shared-tag-filter-chips"></div>
-                </div>
-                <div class="form-group paradigm-form-field paradigm-form-span-full">
-                    <label>Name</label>
-                    <code id="renameDeckNamePreview"></code>
-                    <div id="renameNameStatus" class="muted-help-text inline-validation-status"></div>
-                </div>
-                <div id="renameTagsError" class="error hidden"></div>
-            </div>
-            <div class="form-actions paradigm-decision-group">
-                <button type="button" id="cancelRenameTagsBtn" class="paradigm-decision-btn paradigm-decision-btn--cancel" aria-label="Cancel" title="Cancel"><span data-icon="x" data-icon-size="18" data-icon-stroke="2.7"></span></button>
-                <button type="button" id="saveRenameTagsBtn" class="paradigm-decision-btn paradigm-decision-btn--confirm" aria-label="Save tags" title="Save tags"><span data-icon="check" data-icon-size="18" data-icon-stroke="2.7"></span></button>
-            </div>
-        </div>
-    </div>
-
     <div id="cellDesignModal" class="modal hidden" aria-hidden="true">
         <div class="modal-content modal-large">
-            <div class="muted-help-text centered-text">
+            <div class="paradigm-note centered-text">
                 <span id="cellDesignDimensions"></span>
             </div>
             <div id="cellDesignCanvas">
@@ -202,9 +177,9 @@
                     </div>
                 </div>
             </div>
-            <div class="form-actions paradigm-decision-group">
-                <button type="button" id="cellDesignCancelBtn" class="paradigm-decision-btn paradigm-decision-btn--cancel" aria-label="Cancel" title="Cancel"><span data-icon="x" data-icon-size="18" data-icon-stroke="2.7"></span></button>
-                <button type="button" id="cellDesignSaveBtn" class="paradigm-decision-btn paradigm-decision-btn--confirm" aria-label="Save cell design" title="Save cell design"><span data-icon="check" data-icon-size="18" data-icon-stroke="2.7"></span></button>
+            <div class="form-actions paradigm-edit-actions">
+                <button type="button" id="cellDesignCancelBtn" class="paradigm-edit-action paradigm-edit-action--cancel">Cancel</button>
+                <button type="button" id="cellDesignSaveBtn" class="paradigm-edit-action paradigm-edit-action--confirm"><span class="btn-label">Confirm</span></button>
             </div>
         </div>
     </div>

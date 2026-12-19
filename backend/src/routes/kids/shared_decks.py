@@ -4,7 +4,7 @@ Layout (search for `# === N. ` banner markers to jump between sections):
 
     1. Deck categories — create / list / share / delete (cascade across kids)
     2. Validation + preview helpers — name availability, pinyin, type4 preview
-    3. Type-IV uniqueness helpers — representative-label + card overlap checks
+    3. Card overlap checks
     4. Tag browser — `/shared-decks/tags`
     5. "Mine" listing — super-family deck-and-categories overview
     6. Single-deck reads — get_shared_deck_details
@@ -30,7 +30,6 @@ from src.routes.kids import (
     build_shared_deck_tags,
     dedupe_shared_deck_cards_by_front,
     extract_shared_deck_tags_and_labels,
-    find_shared_type_iv_representative_label_conflict,
     format_shared_deck_tag_display_label,
     get_allowed_shared_deck_first_tags,
     get_character_bank_pinyin,
@@ -52,7 +51,6 @@ from src.routes.kids import (
     normalize_shared_deck_category_behavior,
     normalize_shared_deck_fronts,
     normalize_shared_deck_tag,
-    normalize_type_iv_display_label,
     normalize_type_iv_generator_code,
     normalize_type_iv_multichoice_only,
     normalize_type_iv_print_cell_design,
@@ -61,7 +59,6 @@ from src.routes.kids import (
     preview_type4_generator,
     request,
     run_type4_generator,
-    sync_materialized_shared_deck_metadata_for_all_kids,
     test_type4_validate,
     time,
 )
@@ -96,6 +93,7 @@ from src.services.type4_generator_definitions import (
     get_shared_deck_generator_definition,
     shared_deck_generator_definition_has_print_cell_design_columns,
 )
+from src.services.shared_deck_materialize import sync_shared_deck_tag_paths
 from flask import send_from_directory
 from src.services.writing_audio import (
     build_shared_writing_audio_file_name,
@@ -719,68 +717,8 @@ def test_shared_type4_validate():
 
 
 # ============================================================================
-# 3. Type-IV uniqueness helpers — representative-label + card-overlap checks
+# 3. Card overlap checks
 # ============================================================================
-
-@kids_bp.route('/shared-decks/type4/representative-label-availability', methods=['POST'])
-def shared_type4_representative_label_availability():
-    """Check whether a type-IV representative label is available in one category."""
-    try:
-        auth_err = require_super_family()
-        if auth_err:
-            return auth_err
-
-        payload = request.get_json() or {}
-        category_key = normalize_shared_deck_tag(payload.get('categoryKey'))
-        if not category_key:
-            raise ValueError('categoryKey is required')
-        representative_label = normalize_type_iv_display_label(payload.get('displayLabel'))
-        exclude_deck_id_raw = payload.get('excludeDeckId')
-        exclude_deck_id = None
-        if exclude_deck_id_raw not in (None, ''):
-            try:
-                exclude_deck_id = int(exclude_deck_id_raw)
-            except (TypeError, ValueError):
-                raise ValueError('excludeDeckId must be an integer')
-
-        conn = get_shared_decks_connection(read_only=True)
-        try:
-            category_meta = None
-            for item in get_shared_deck_categories(conn):
-                key = normalize_shared_deck_tag(item.get('category_key'))
-                if key == category_key:
-                    category_meta = item
-                    break
-            if category_meta is None:
-                raise ValueError(f'Unknown categoryKey: {category_key}')
-            behavior_type = str(category_meta.get('behavior_type') or '').strip().lower()
-            if behavior_type != DECK_CATEGORY_BEHAVIOR_TYPE_IV:
-                raise ValueError('Representative-label availability is only for type_iv categories')
-
-            conflict = find_shared_type_iv_representative_label_conflict(
-                conn,
-                category_key,
-                representative_label,
-                exclude_deck_id=exclude_deck_id,
-            )
-        finally:
-            conn.close()
-
-        return jsonify({
-            'category_key': category_key,
-            'display_label': representative_label,
-            'available': conflict is None,
-            'existing_deck_id': int(conflict['deck_id']) if conflict else None,
-            'existing_deck_name': str(conflict['deck_name']) if conflict else '',
-            'existing_tags': list(conflict['tags']) if conflict else [],
-            'existing_tag_labels': list(conflict['tag_labels']) if conflict else [],
-            'exclude_deck_id': exclude_deck_id,
-        }), 200
-    except ValueError as e:
-        return jsonify({'error': str(e)}), 400
-    except Exception as e:
-        return jsonify({'error': str(e)}), 500
-
 
 @kids_bp.route('/shared-decks/category-card-overlap', methods=['POST'])
 def shared_deck_category_card_overlap():
@@ -1160,55 +1098,13 @@ def update_shared_deck_tags(deck_id):
                 if existing_name_row:
                     return jsonify({'error': 'Deck name already exists. Please choose different tags.'}), 409
 
-                shared_updated = False
-                if next_name != current_name or storage_tags != [str(item) for item in list(deck_row[2] or [])]:
-                    conn.execute("BEGIN TRANSACTION")
-                    try:
-                        conn.execute(
-                            """
-                            UPDATE deck
-                            SET name = ?, tags = ?
-                            WHERE deck_id = ? AND creator_family_id = ?
-                            """,
-                            [next_name, storage_tags, deck_id, family_id_int],
-                        )
-                        conn.execute("COMMIT")
-                        shared_updated = True
-                    except Exception:
-                        conn.execute("ROLLBACK")
-                        raise
+                shared_updated = next_name != current_name or storage_tags != list(deck_row[2] or [])
+                sync_result = sync_shared_deck_tag_paths(conn, [{
+                    'deck_id': deck_id, 'name': next_name, 'tag_labels': storage_tags,
+                }])
             finally:
                 if conn is not None:
                     conn.close()
-
-            sync_result = sync_materialized_shared_deck_metadata_for_all_kids(
-                deck_id,
-                next_name,
-                storage_tags,
-            )
-            if sync_result['failures']:
-                failed_labels = [
-                    item['kid_name'] or f"kid {item['kid_id']}"
-                    for item in sync_result['failures']
-                ]
-                return jsonify({
-                    'error': (
-                        'Shared deck tags were updated, but some kid DBs failed to sync: '
-                        + ', '.join(failed_labels)
-                        + '. Re-running the same rename will retry the kid sync.'
-                    ),
-                    'shared_updated': bool(shared_updated),
-                    'deck_id': int(deck_id),
-                    'deck': {
-                        'deck_id': int(deck_id),
-                        'name': next_name,
-                        'tags': tags,
-                        'tag_labels': storage_tags,
-                    },
-                    'updated_kid_count': int(sync_result['updated_kid_count']),
-                    'updated_deck_count': int(sync_result['updated_deck_count']),
-                    'kid_sync_failures': sync_result['failures'],
-                }), 500
 
         return jsonify({
             'updated': True,
@@ -1292,58 +1188,28 @@ def rename_shared_deck_tag():
                                 'error': f'Renaming would create duplicate deck name "{new_name}"',
                             }), 409
 
-                # Apply all renames in a single transaction
-                conn.execute("BEGIN TRANSACTION")
-                try:
-                    updated_decks = []
-                    for deck_id, current_name, raw_tags, tags in matching_decks:
-                        new_tags = list(tags)
-                        new_tags[tag_index] = new_tag_parsed
-                        new_name = '_'.join(new_tags)
-
-                        storage_tags = list(raw_tags or [])
-                        if tag_index < len(storage_tags):
-                            storage_tags[tag_index] = new_label
-
-                        conn.execute(
-                            "UPDATE deck SET name = ?, tags = ? WHERE deck_id = ? AND creator_family_id = ?",
-                            [new_name, storage_tags, deck_id, family_id_int],
-                        )
-                        updated_decks.append({
-                            'deck_id': int(deck_id),
-                            'name': new_name,
-                            'tags': new_tags,
-                            'tag_labels': storage_tags,
-                        })
-                    conn.execute("COMMIT")
-                except Exception:
-                    conn.execute("ROLLBACK")
-                    raise
+                updated_decks = []
+                for deck_id, current_name, raw_tags, tags in matching_decks:
+                    new_tags = list(tags)
+                    new_tags[tag_index] = new_tag_parsed
+                    storage_tags = list(raw_tags or [])
+                    storage_tags[tag_index] = new_label
+                    updated_decks.append({
+                        'deck_id': int(deck_id), 'name': '_'.join(new_tags),
+                        'tags': new_tags, 'tag_labels': storage_tags,
+                    })
+                sync_result = sync_shared_deck_tag_paths(conn, updated_decks)
             finally:
                 if conn is not None:
                     conn.close()
 
-            # Sync each renamed deck to kid DBs
-            total_kid_updates = 0
-            total_deck_updates = 0
-            sync_failures = []
-            for deck_info in updated_decks:
-                result = sync_materialized_shared_deck_metadata_for_all_kids(
-                    deck_info['deck_id'],
-                    deck_info['name'],
-                    deck_info['tag_labels'],
-                )
-                total_kid_updates += result['updated_kid_count']
-                total_deck_updates += result['updated_deck_count']
-                sync_failures.extend(result['failures'])
-
         return jsonify({
             'updated': True,
             'renamed_deck_count': len(updated_decks),
-            'updated_kid_count': total_kid_updates,
-            'updated_deck_count': total_deck_updates,
+            'updated_kid_count': sync_result['updated_kid_count'],
+            'updated_deck_count': sync_result['updated_deck_count'],
             'decks': updated_decks,
-            'sync_failures': sync_failures,
+            'sync_failures': [],
         }), 200
     except ValueError as e:
         return jsonify({'error': str(e)}), 400
@@ -1851,28 +1717,13 @@ def create_shared_deck():
                 behavior_type = get_shared_deck_behavior_type_from_raw_tags(conn, tags)
                 is_type_iv = behavior_type == DECK_CATEGORY_BEHAVIOR_TYPE_IV
                 if is_type_iv:
-                    display_label = normalize_type_iv_display_label(payload.get('displayLabel'))
                     generator_code = normalize_type_iv_generator_code(payload.get('generatorCode'))
                     is_multichoice_only = normalize_type_iv_multichoice_only(
                         payload.get('isMultichoiceOnly'),
                         default=False,
                     )
-                    label_conflict = find_shared_type_iv_representative_label_conflict(
-                        conn,
-                        tags[0],
-                        display_label,
-                    )
-                    if label_conflict:
-                        return jsonify({
-                            'error': (
-                                'Representative label already exists in this category: '
-                                f"{label_conflict['deck_name']}"
-                            ),
-                            'existing_deck_id': int(label_conflict['deck_id']),
-                            'existing_deck_name': str(label_conflict['deck_name']),
-                        }), 409
                     preview_type4_generator(generator_code, sample_count=1)
-                    cards = [{'front': display_label, 'back': ''}]
+                    cards = [{'front': '_'.join(tags), 'back': ''}]
                 else:
                     category_meta = (
                         get_shared_deck_category_meta_by_key().get(tags[0])

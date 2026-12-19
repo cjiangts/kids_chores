@@ -21,7 +21,6 @@ from src.routes.kids_constants import (
     MAX_SHARED_TAG_COMMENT_LENGTH,
     MAX_SHARED_TAG_LENGTH,
     MAX_TYPE_IV_DAILY_TARGET_COUNT,
-    MAX_TYPE_IV_DISPLAY_LABEL_LENGTH,
     MAX_TYPE_IV_GENERATOR_CODE_LENGTH,
 )
 
@@ -126,18 +125,6 @@ def normalize_optional_display_name(value):
 # =====================================================================
 # === 3. Type-IV field normalizers
 # =====================================================================
-def normalize_type_iv_display_label(value):
-    """Normalize required representative label for one type-IV deck."""
-    text = str(value or '').strip()
-    if not text:
-        raise ValueError('displayLabel is required for type_iv decks')
-    if len(text) > MAX_TYPE_IV_DISPLAY_LABEL_LENGTH:
-        raise ValueError(
-            f'displayLabel is too long (max {MAX_TYPE_IV_DISPLAY_LABEL_LENGTH})'
-        )
-    return text
-
-
 def normalize_type_iv_generator_code(value):
     """Normalize required Python generator snippet for one type-IV deck."""
     text = str(value or '').replace('\r\n', '\n').replace('\r', '\n').strip()

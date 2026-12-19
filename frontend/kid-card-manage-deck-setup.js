@@ -132,25 +132,9 @@ function stripCategoryFirstTagFromName(name) {
 }
 
 function getType1DeckBubbleLabel(deck) {
-    if (currentBehaviorType === BEHAVIOR_TYPE_TYPE_IV) {
-        const tags = getDeckTags(deck);
-        const tagTail = tags.length > 1 && tags[0] === categoryKey
-            ? tags.slice(1).join('_')
-            : '';
-        const representativeFront = String(deck && deck.representative_front ? deck.representative_front : '').trim();
-        if (tagTail && representativeFront) {
-            return `${tagTail} · ${representativeFront}`;
-        }
-        if (tagTail) {
-            return tagTail;
-        }
-        if (representativeFront) {
-            return representativeFront;
-        }
-    }
     const tags = getDeckTags(deck);
     if (tags.length > 1 && tags[0] === categoryKey) {
-        return tags.slice(1).join('_');
+        return tags.slice(1).join(currentBehaviorType === BEHAVIOR_TYPE_TYPE_IV ? ' · ' : '_');
     }
     const stripped = stripCategoryFirstTagFromName(deck && deck.name);
     return stripped || String(deck && deck.name ? deck.name : '');

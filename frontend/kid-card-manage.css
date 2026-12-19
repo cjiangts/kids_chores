@@ -2433,7 +2433,7 @@
         }
 
         .short-expanded-popover:has(.type4-generator-inline) {
-            max-height: calc(100dvh - 120px);
+            max-height: var(--type4-popover-height, calc(100dvh - 120px));
             overflow-y: auto;
             overscroll-behavior: contain;
         }

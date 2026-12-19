@@ -183,6 +183,17 @@
     color: inherit;
 }
 
+.deck-meta-tags {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+}
+
+.deck-meta-tags > span {
+    display: contents;
+}
+
 .shared-tag-filter-chips {
     display: flex;
     flex-wrap: wrap;

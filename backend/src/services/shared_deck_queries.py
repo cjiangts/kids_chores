@@ -3,8 +3,7 @@
 Pure helpers that:
   - List allowed shared-deck first tags from the deck_category table.
   - List shared decks by first-tag.
-  - List type-IV decks with representative front/back labels.
-  - Find a representative-label conflict for a type-IV deck.
+  - List type-IV decks with their full tag paths.
   - List kid-local materialized shared decks (per-kid SQLite) by first tag.
   - Look up one shared deck owned by a specific family.
   - Resolve a shared deck's behavior type / Chinese-type-I flag from its tags.
@@ -15,7 +14,7 @@ materialized-deck readers). No module state.
 
 Layout:
   1. Allowed first tags + shared-deck row queries (first-tag, type-IV)
-  2. Type-IV representative-label conflict + per-kid materialized decks
+  2. Type-IV per-kid materialized decks
   3. Single-deck lookups + behavior-type resolution + card rows
 """
 from src.routes.kids_constants import (
@@ -28,7 +27,6 @@ from src.services.shared_deck_normalize import (
     extract_shared_deck_tags_and_labels,
     normalize_shared_deck_category_behavior,
     normalize_shared_deck_tag,
-    normalize_type_iv_display_label,
 )
 
 
@@ -102,78 +100,10 @@ def get_shared_deck_rows_by_first_tag(conn, first_tag):
 
 
 def get_shared_type_iv_deck_rows(conn, category_key):
-    """Return type-IV shared decks with their representative-card label."""
-    first_tag = normalize_shared_deck_tag(category_key)
-    if not first_tag:
-        return []
-
-    decks = get_shared_deck_rows_by_first_tag(conn, first_tag)
-    deck_ids = [int(deck['deck_id']) for deck in decks]
-    if not deck_ids:
-        return decks
-
-    placeholders = ','.join(['?'] * len(deck_ids))
-    card_rows = conn.execute(
-        f"""
-        SELECT deck_id, front, back
-        FROM cards
-        WHERE deck_id IN ({placeholders})
-        ORDER BY deck_id ASC, id ASC
-        """,
-        deck_ids
-    ).fetchall()
-    representative_by_deck_id = {}
-    for row in card_rows:
-        deck_id = int(row[0])
-        if deck_id in representative_by_deck_id:
-            continue
-        representative_by_deck_id[deck_id] = {
-            'representative_front': str(row[1] or ''),
-            'representative_back': str(row[2] or ''),
-        }
-
+    decks = get_shared_deck_rows_by_first_tag(conn, category_key)
     for deck in decks:
-        representative = representative_by_deck_id.get(int(deck['deck_id'])) or {}
-        deck['representative_front'] = str(representative.get('representative_front') or '')
-        deck['representative_back'] = str(representative.get('representative_back') or '')
+        deck['tag_path'] = deck['name']
     return decks
-
-
-# =====================================================================
-# === 2. Type-IV representative-label conflict + per-kid materialized decks
-# =====================================================================
-
-def find_shared_type_iv_representative_label_conflict(
-    conn,
-    category_key,
-    representative_label,
-    *,
-    exclude_deck_id=None,
-):
-    """Find an existing type-IV deck in one category by representative label."""
-    category = normalize_shared_deck_tag(category_key)
-    label = normalize_type_iv_display_label(representative_label)
-    excluded = None
-    if exclude_deck_id is not None:
-        try:
-            excluded = int(exclude_deck_id)
-        except (TypeError, ValueError):
-            excluded = None
-
-    for deck in get_shared_type_iv_deck_rows(conn, category):
-        deck_id = int(deck.get('deck_id') or 0)
-        if excluded is not None and deck_id == excluded:
-            continue
-        if str(deck.get('representative_front') or '').strip() != label:
-            continue
-        return {
-            'deck_id': deck_id,
-            'deck_name': str(deck.get('name') or '').strip(),
-            'representative_label': label,
-            'tags': list(deck.get('tags') or []),
-            'tag_labels': list(deck.get('tag_labels') or []),
-        }
-    return None
 
 
 def get_kid_materialized_shared_decks_by_first_tag(conn, first_tag):
