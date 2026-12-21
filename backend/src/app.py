@@ -30,7 +30,7 @@ from src.routes.kids import (
 from src.routes.offline_setup import offline_setup_bp
 from src.routes.backup import backup_bp
 from src.routes.points import points_bp
-from src.db import metadata, kid_db
+from src.db import connection_keepalive, metadata, kid_db
 from src.db.shared_deck_db import init_shared_decks_database, get_shared_decks_connection, rebuild_shared_decks_database
 from src.startup_backfills import ensure_kid_db_schema
 from src.audio_cleanup import start_kid_audio_cleanup_scheduler
@@ -188,12 +188,24 @@ def create_app():
 
         return None
 
+    connection_keepalive.install(app)
+
     @app.after_request
     def log_slow_requests(response):
         started_at = getattr(g, 'request_started_at', None)
         if started_at is None:
             return response
         duration_ms = (time.perf_counter() - started_at) * 1000.0
+        if app.debug and request.endpoint == 'kids.sheet_task_mode':
+            response.headers['Server-Timing'] = f'app;dur={duration_ms:.2f}'
+            payload = request.get_json(silent=True) or {}
+            if isinstance(payload, dict):
+                print(
+                    f"[mode timing] subject={payload.get('categoryKey')!r} "
+                    f"mode={payload.get('mode')!r} status={response.status_code} "
+                    f"duration_ms={duration_ms:.2f}",
+                    flush=True,
+                )
         threshold_ms = float(app.config.get('SLOW_REQUEST_LOG_THRESHOLD_MS') or 800)
         should_log = (
             duration_ms >= threshold_ms

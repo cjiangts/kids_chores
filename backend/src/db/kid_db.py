@@ -5,6 +5,7 @@ from threading import RLock
 from typing import Optional
 
 from src.db.duckdb_maintenance import compact_duckdb_file
+from src.db.connection_keepalive import retain_database
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), '../../data')
 SCHEMA_FILE = os.path.join(os.path.dirname(__file__), 'schema.sql')
@@ -34,11 +35,12 @@ def _apply_schema_sql(conn: duckdb.DuckDBPyConnection) -> None:
 def _connect_kid_db(db_path: str) -> duckdb.DuckDBPyConnection:
     """Open a kid DB connection with UTC as the only DB timestamp timezone."""
     # Only serialize opening/initialization, not queries or the request lifetime.
-    # Keep separate request connections and release files when callers close them.
     with _connection_open_lock:
-        conn = duckdb.connect(os.path.realpath(db_path))
+        path = os.path.realpath(db_path)
+        conn = duckdb.connect(path)
         try:
             conn.execute("SET TimeZone='UTC'")
+            retain_database(path)
             return conn
         except Exception:
             conn.close()

@@ -6,6 +6,7 @@ from typing import Optional
 import duckdb
 
 from src.db.duckdb_maintenance import compact_duckdb_file
+from src.db.connection_keepalive import retain_database
 
 DATA_DIR = os.path.join(os.path.dirname(__file__), '../../data')
 SHARED_DB_FILE_NAME = 'shared_decks.duckdb'
@@ -37,9 +38,11 @@ def _get_schema_sql() -> str:
 def _connect_shared_db() -> duckdb.DuckDBPyConnection:
     """Open the shared DB with UTC as the only DB timestamp timezone."""
     with _connection_open_lock:
-        conn = duckdb.connect(os.path.realpath(SHARED_DB_PATH))
+        path = os.path.realpath(SHARED_DB_PATH)
+        conn = duckdb.connect(path)
         try:
             conn.execute("SET TimeZone='UTC'")
+            retain_database(path)
             return conn
         except Exception:
             conn.close()

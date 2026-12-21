@@ -7,7 +7,7 @@ import re
 import threading
 import time
 
-from src.db import kid_db, metadata
+from src.db import connection_keepalive, kid_db, metadata
 from src.services.recording_audio import (
     ensure_recording_mp3, recording_audio_lock, recording_file_names,
 )
@@ -341,7 +341,8 @@ def _seconds_until_next_midnight_utc():
 
 def _run_cleanup_with_log_guard(logger):
     try:
-        cleanup_old_kid_audio(logger)
+        with connection_keepalive.access():
+            cleanup_old_kid_audio(logger)
     except Exception:
         _logger(logger).exception('Kid audio cleanup crashed unexpectedly.')
 
