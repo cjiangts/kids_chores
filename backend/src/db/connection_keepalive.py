@@ -1,4 +1,4 @@
-"""Local single-process experiment: retain DuckDB instances, never share query handles."""
+"""Keep DuckDB instances warm in the single-worker server without sharing query handles."""
 import atexit
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -11,7 +11,7 @@ import duckdb
 
 _IDLE_SECONDS = 300
 _MAX_DATABASES = 4
-_enabled = os.getenv('FLASK_ENV') == 'development' and not os.getenv('RAILWAY_ENVIRONMENT')
+_enabled = os.getenv('DUCKDB_KEEPALIVE', '1').strip().lower() not in ('0', 'false', 'off')
 _handles = OrderedDict()
 _cache_lock = Lock()
 _gate = Condition()
