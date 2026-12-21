@@ -77,7 +77,7 @@ function handleCompactCardPopoverOutsideClick(event) {
     if (!(target instanceof Element)) {
         return;
     }
-    if (target.closest('.short-expanded-popover')) {
+    if (event.composedPath().some(el => el.classList?.contains('short-expanded-popover'))) {
         return;
     }
     // Let another compact card take over the popover in the grid click handler.
@@ -101,14 +101,27 @@ function buildCardReportHref(card) {
     return `/kid-card-report.html?${qs.toString()}`;
 }
 
+function buildCardAudioButton(card, label) {
+    return `<button type="button" class="card-audio-play" data-action="load-play-audio"
+        data-card-id="${escapeHtml(card.id)}" aria-label="${escapeHtml(label)}"
+        title="${escapeHtml(label)}">${icon('volume-2', { size: 14 })}</button>`;
+}
+
 function buildChineseCardMarkup(card, options = {}) {
     const backText = getChineseCardBackText(card.back);
+    const canPlay = isType1ChineseEnglishBackMode() && card.prompt_audio_url;
+    const meaning = getChineseCardBackHtml(card.back);
+    const secondaryHtml = canPlay ? `
+        <div class="card-pronunciation">
+            ${buildCardAudioButton(card, 'Play ' + card.front)}
+            ${meaning ? `<span>${meaning}</span>` : ''}
+        </div>` : meaning;
     return buildCardMarkup(card, {
         cardClassNames: ['type1-chinese-card', ...(Array.isArray(options.cardClassNames) ? options.cardClassNames : [])],
         primaryText: card.front,
         showPrimary: false,
-        secondaryHtml: getChineseCardBackHtml(card.back),
-        showSecondary: backText.length > 0,
+        secondaryHtml,
+        showSecondary: Boolean(canPlay) || backText.length > 0,
         prependControlsHtml: options.prependControlsHtml,
         trailingActionHtml: options.trailingActionHtml,
         extraSectionHtml: options.extraSectionHtml,
@@ -133,36 +146,28 @@ function buildGenericType1CardMarkup(card, options = {}) {
     });
 }
 
-function buildType2CardMarkup(card, options = {}) {
-    const hasSavedAudio = !!card.audio_url;
+function buildWritingPromptContent(card) {
     const secondaryText = String(card.back || card.front || '');
     const thumbDownCount = Number.parseInt(card && card.thumb_down_count, 10);
     const hasThumbDown = Number.isInteger(thumbDownCount) && thumbDownCount > 0;
     const thumbDownBadgeHtml = hasThumbDown
         ? `<span class="type2-prompt-thumb-down-badge" title="Kid disliked this prompt ${thumbDownCount} time${thumbDownCount === 1 ? '' : 's'}">${icon('thumbs-down', { size: 12, strokeWidth: 2.2 })}<span>${thumbDownCount}</span></span>`
         : '';
+    return `
+        <span>${escapeHtml(secondaryText)}</span>
+        <button type="button" class="type2-prompt-edit" data-action="edit-back"
+            data-card-id="${escapeHtml(card.id)}" aria-label="Edit prompt" title="Edit prompt"
+        >${icon('pencil', { size: 12, stroke: 2.2 })}</button>
+        ${thumbDownBadgeHtml}
+    `;
+}
+
+function buildType2CardMarkup(card, options = {}) {
     const promptHtml = `
-        <div class="type2-prompt-row">
-            <button
-                type="button"
-                class="type2-prompt-play"
-                data-action="load-play-audio"
-                data-card-id="${escapeHtml(card.id)}"
-                aria-label="Play prompt"
-                title="Play prompt"
-            ><svg width="11" height="11" viewBox="0 0 20 20" fill="currentColor"><polygon points="4,2 18,10 4,18"/></svg></button>
-            <span class="type2-prompt-text">${escapeHtml(secondaryText)}</span>
-            ${thumbDownBadgeHtml}
-            <button
-                type="button"
-                class="type2-prompt-edit"
-                data-action="edit-back"
-                data-card-id="${escapeHtml(card.id)}"
-                aria-label="Edit prompt"
-                title="Edit prompt"
-            >${icon('pencil', { size: 12, stroke: 2.2 })}</button>
+        <div class="card-pronunciation">
+            ${buildCardAudioButton(card, 'Play prompt')}
+            ${buildWritingPromptContent(card)}
         </div>
-        ${hasSavedAudio ? '' : '<div class="type2-prompt-autogen-hint">Will auto-generate on first play</div>'}
     `;
     return buildCardMarkup(card, {
         cardClassNames: ['type2-card', ...(Array.isArray(options.cardClassNames) ? options.cardClassNames : [])],
@@ -845,10 +850,10 @@ function updateAddReadingButtonCount() {
         }
         return;
     }
-    const csvMode = isType1ChineseEnglishBackMode();
+    const englishBackMode = isType1ChineseEnglishBackMode();
     const type2Mode = isType2Behavior();
     let dedupStats;
-    if (csvMode) {
+    if (englishBackMode) {
         dedupStats = getType1EnglishBackBulkInputStats(chineseCharInput.value);
     } else if (type2Mode) {
         dedupStats = isChineseSpecificLogic
@@ -866,7 +871,7 @@ function updateAddReadingButtonCount() {
         if (personalDeckPreviewSummary) personalDeckPreviewSummary.textContent = 'Mixed input formats';
         return;
     }
-    addReadingBtn.disabled = csvMode ? !hasInput : dedupStats.uniqueCount <= 0;
+    addReadingBtn.disabled = englishBackMode ? !hasInput : dedupStats.uniqueCount <= 0;
     if (personalDeckPreviewSummary) {
         const count = dedupStats.uniqueCount;
         const duplicates = dedupStats.dedupedCount;
@@ -1039,31 +1044,29 @@ function getType1EnglishBackBulkInputStats(text) {
     const lines = String(text || '').replace(/\uff0c/g, ',').split(/\r?\n/);
     const entries = [];
     const errors = [];
-    const seenFronts = new Set();
+    const byFront = new Map();
     let dedupedCount = 0;
     lines.forEach((rawLine, idx) => {
-        const line = String(rawLine || '').trim();
-        if (!line) {
+        const line = rawLine.trim();
+        if (!line) return;
+        const comma = line.indexOf(',');
+        const fronts = comma < 0 ? line.split(/\s+/) : [line.slice(0, comma).trim()];
+        const back = comma < 0 ? '' : line.slice(comma + 1).trim();
+        if (fronts.some(front => !/^[\u3400-\u9FFF\uF900-\uFAFF]+$/.test(front))) {
+            errors.push({ lineNumber: idx + 1, line });
             return;
         }
-        const lineNumber = idx + 1;
-        const commaIdx = line.indexOf(',');
-        if (commaIdx < 0) {
-            errors.push({ lineNumber, line });
-            return;
+        for (const front of fronts) {
+            const existing = byFront.get(front);
+            if (existing) {
+                dedupedCount += 1;
+                if (!existing.back && back) existing.back = back;
+                continue;
+            }
+            const entry = { front, back };
+            byFront.set(front, entry);
+            entries.push(entry);
         }
-        const front = line.slice(0, commaIdx).trim();
-        const back = line.slice(commaIdx + 1).trim();
-        if (!front || !back || !/^[\u3400-\u9FFF\uF900-\uFAFF]+$/.test(front)) {
-            errors.push({ lineNumber, line });
-            return;
-        }
-        if (seenFronts.has(front)) {
-            dedupedCount += 1;
-            return;
-        }
-        seenFronts.add(front);
-        entries.push({ front, back });
     });
     return {
         entries,
@@ -1302,12 +1305,28 @@ async function previewPersonalDeck() {
             return;
         }
         if (stats.entries.length === 0) {
-            showError('Please enter at least one Chinese word/phrase with its English meaning.');
+            showError('Please enter at least one Chinese word or phrase.');
             return;
         }
         showStatusMessage('');
         showError('');
         showSuccess('');
+        const missing = stats.entries.filter(entry => !entry.back);
+        if (missing.length) {
+            setReadingBulkAddBusy(true);
+            try {
+                const meanings = await window.DeckCreateCommon.fetchChineseCharacterBackMap(
+                    API_BASE, missing.map(entry => entry.front), 'english'
+                );
+                for (const entry of missing) {
+                    entry.back = String(meanings[entry.front] || '').trim();
+                }
+            } catch (error) {
+                showStatusMessage('English preview unavailable. Missing meanings will be looked up on save.', true);
+            } finally {
+                setReadingBulkAddBusy(false);
+            }
+        }
         renderPersonalDeckPreviewTable(stats.entries, { frontLabel: 'Chinese', backLabel: 'English' });
         setPersonalDeckMode('preview');
         return;
@@ -1438,49 +1457,83 @@ async function addOrphanCards() {
     }
 }
 
-async function editType2CardPrompt(cardId) {
-    if (!isType2Behavior()) {
-        return;
-    }
-    try {
-        const targetCard = (Array.isArray(currentCards) ? currentCards : []).find((card) => String(card.id) === String(cardId));
-        if (!targetCard) {
-            showError('Card not found.');
-            return;
-        }
+function editType2CardPrompt(button) {
+    if (!isType2Behavior()) return;
+    const card = currentCards.find(item => String(item.id) === button.dataset.cardId);
+    const row = button.closest('.card-pronunciation');
+    if (!card || !row) return;
 
-        const currentBack = String(targetCard.back || '').trim();
-        const nextBackRaw = window.prompt('Edit voice prompt:', currentBack);
-        if (nextBackRaw === null) {
-            return;
-        }
-        const nextBack = String(nextBackRaw || '').trim();
-        if (!nextBack) {
-            showError('Prompt text cannot be empty.');
-            return;
-        }
-        if (nextBack === currentBack) {
-            return;
-        }
+    const original = String(card.back || card.front || '').trim();
+    const form = document.createElement('form');
+    form.className = 'writing-prompt-editor';
+    form.innerHTML = `
+        <input class="paradigm-input" type="text" aria-label="Voice prompt" required>
+        <div class="paradigm-edit-actions">
+            <button type="button" class="paradigm-edit-action paradigm-edit-action--cancel">Cancel</button>
+            <button type="submit" class="paradigm-edit-action paradigm-edit-action--confirm">Confirm</button>
+        </div>
+        <span class="paradigm-note inline-validation-status is-error hidden" role="alert"></span>
+    `;
+    const input = form.querySelector('input');
+    const cancel = form.querySelector('button[type="button"]');
+    const confirm = form.querySelector('button[type="submit"]');
+    const errorText = form.querySelector('[role="alert"]');
+    const play = row.querySelector('.card-audio-play');
+    row.replaceChildren(play, form);
+    input.value = original;
+    input.focus({ preventScroll: true });
+    input.select();
+    confirm.disabled = true;
 
-        const response = await fetch(buildType2ApiUrl(`cards/${encodeURIComponent(cardId)}`), {
-            method: 'PUT',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                back: nextBack,
-                categoryKey,
-            }),
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) {
-            throw new Error(payload.error || `HTTP ${response.status}`);
-        }
-        showError('');
-        showSuccess('Prompt updated.');
-        await loadSharedType1Decks();
-    } catch (error) {
-        showError(error.message || 'Failed to update voice prompt');
+    function finish() {
+        play.disabled = false;
+        form.remove();
+        row.insertAdjacentHTML('beforeend', buildWritingPromptContent(card));
+        row.querySelector('.type2-prompt-edit').focus({ preventScroll: true });
     }
+
+    cancel.addEventListener('click', finish);
+    form.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !event.isComposing && !cancel.disabled) {
+            event.preventDefault();
+            event.stopPropagation();
+            finish();
+        }
+    });
+    input.addEventListener('input', () => {
+        const value = input.value.trim();
+        confirm.disabled = !value || value === original;
+        errorText.classList.add('hidden');
+    });
+    form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (confirm.disabled) return;
+        const back = input.value.trim();
+        play.disabled = input.disabled = cancel.disabled = confirm.disabled = true;
+        try {
+            const response = await fetch(buildType2ApiUrl(`cards/${encodeURIComponent(card.id)}`), {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ back, categoryKey }),
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.error || `HTTP ${response.status}`);
+            Object.assign(card, {
+                back: payload.back,
+                audio_file_name: payload.audio_file_name,
+                audio_mime_type: payload.audio_mime_type,
+                audio_url: payload.audio_url,
+                prompt_audio_url: payload.prompt_audio_url,
+                thumb_down_count: 0,
+            });
+            finish();
+        } catch (error) {
+            play.disabled = input.disabled = cancel.disabled = confirm.disabled = false;
+            errorText.textContent = error.message || 'Failed to update voice prompt';
+            errorText.classList.remove('hidden');
+            input.focus();
+        }
+    });
 }
 
 async function deleteExpandedPersonalCard(cardId) {
@@ -1669,11 +1722,7 @@ async function handleCardsGridClick(event) {
     }
 
     if (action === 'edit-back') {
-        const cardId = actionBtn.dataset.cardId;
-        if (!cardId) {
-            return;
-        }
-        await editType2CardPrompt(cardId);
+        editType2CardPrompt(actionBtn);
         return;
     }
 

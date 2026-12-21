@@ -268,6 +268,14 @@ def get_shared_type1_cards(kid_id):
             )
         finally:
             conn.close()
+        if get_category_chinese_back_content(category_key) == 'english':
+            for card in payload['cards']:
+                if card.get('from_practice_history'):
+                    continue
+                audio = build_type_i_chinese_prompt_audio_payload(
+                    kid_id, card.get('front'), category_key=category_key,
+                )
+                card['prompt_audio_url'] = audio['prompt_audio_url']
         return jsonify(payload), 200
     except ValueError as e:
         return jsonify({'error': str(e)}), 400

@@ -2478,54 +2478,59 @@
         }
 
 
-        .type2-prompt-row {
+        .writing-prompt-editor {
+            display: flex;
+            flex: 1 1 auto;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.25rem;
+            min-width: 0;
+        }
+
+        .writing-prompt-editor .paradigm-input {
+            flex: 1 1 9rem;
+            min-width: 0;
+        }
+
+        .writing-prompt-editor .paradigm-edit-actions {
+            margin-left: auto;
+        }
+
+        .writing-prompt-editor [role="alert"] {
+            flex-basis: 100%;
+        }
+
+        .card-pronunciation {
+            color: #1d7a35;
+            font-weight: 700;
             display: flex;
             align-items: center;
-            gap: 0.4rem;
-            padding: 0.2rem 0.32rem 0.2rem 0.24rem;
-            background: linear-gradient(135deg, rgba(31, 142, 67, 0.09) 0%, rgba(31, 142, 67, 0.03) 100%);
-            border: 1px solid rgba(31, 142, 67, 0.22);
-            border-radius: 10px;
-        }
-
-        .type2-prompt-text {
-            flex: 1 1 auto;
-            min-width: 0;
-            text-align: left;
+            gap: 0.32rem;
             overflow-wrap: anywhere;
-            font-size: 0.86rem;
-            line-height: 1.2;
         }
 
-        .expanded-detail-card.type2-card .card-back,
-        .expanded-detail-card.type2-card .card-back.size-md,
-        .expanded-detail-card.type2-card .card-back.size-sm,
-        .expanded-detail-card.type2-card .card-back.size-xs {
-            font-size: 0.86rem;
-            line-height: 1.2;
-        }
-
-        .type2-prompt-play {
-            flex: 0 0 auto;
-            width: 24px;
+        .card-audio-play {
+            display: inline-grid;
+            place-items: center;
+            flex: 0 0 24px;
             height: 24px;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            border: none;
-            border-radius: 999px;
-            background: #1f8e43;
-            color: #fff;
+            box-sizing: border-box;
+            padding: 0;
+            border: 2px solid transparent;
+            border-radius: 50%;
+            background: #eaf8ef padding-box;
+            color: #167236;
             cursor: pointer;
-            transition: background 0.15s ease;
         }
 
-        .type2-prompt-play:hover {
-            background: #167236;
+        .card-audio-play:hover,
+        .card-audio-play:focus-visible {
+            background-color: #d2f0dd;
         }
 
-        .type2-prompt-play svg {
-            margin-left: 1px;
+        .card-audio-play:active {
+            background-color: #167236;
+            color: #fff;
         }
 
         .type2-prompt-edit {
@@ -2548,17 +2553,9 @@
             color: #1f2a44;
         }
 
-        .type2-prompt-play:disabled,
-        .type2-prompt-edit:disabled {
+        .card-audio-play:disabled {
             opacity: 0.55;
-            cursor: not-allowed;
-        }
-
-        .type2-prompt-autogen-hint {
-            margin-top: 4px;
-            color: #9a5a00;
-            font-size: 0.8rem;
-            text-align: left;
+            cursor: wait;
         }
 
         .type2-prompt-thumb-down-badge {

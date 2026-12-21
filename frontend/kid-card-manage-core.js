@@ -469,7 +469,7 @@ function isType1ChineseEnglishBackMode() {
         && currentChineseBackContent === 'english';
 }
 
-const TYPE1_ENGLISH_BACK_FORMAT_HINT = 'Expected one entry per line as: <chinese>, <english> — e.g. 中国, china';
+const TYPE1_ENGLISH_BACK_FORMAT_HINT = 'Enter Chinese words separated by spaces (中国 你好 学校), or one Chinese, English pair per line (中国, China).';
 
 function supportsPersonalDeckEditor() {
     if (currentBehaviorType === BEHAVIOR_TYPE_TYPE_II) {
@@ -727,7 +727,7 @@ function applyCategoryUiText() {
     }
     if (chineseCharInput) {
         if (isType1ChineseEnglishBackMode()) {
-            chineseCharInput.placeholder = '添加生词 — 中文 + 英文释义。\n\n格式：「<中文>，<english>」一行一张卡\n（中英文逗号都可以；缺英文释义会留空，可在卡片中补充）\n\n比如:\n中国，china\n你好，hello\n学校，school';
+            chineseCharInput.placeholder = '添加生词，每个词一张卡。两种格式可以分行混用。\n\n只填中文，词与词之间用空格或换行隔开\n中国 你好 学校\n\n自填英文释义，每行一张卡，中英文逗号都可以\n中国，China\n你好, hello\n\n没填英文时自动查词库，查不到就留空，可稍后补充。';
         } else if (isType2Behavior() && !isChineseSpecificLogic) {
             chineseCharInput.placeholder = 'Add words to practice writing. Pick ONE format — don\'t mix.\n\n• Format A — blob (prompt = word, each word is one card)\napple banana orange grape\ncat dog rabbit elephant\n\n• Format B — "word, prompt" (one card per line)\napple, A red round fruit\ndog, Man\'s best friend\ncow, Goes "moo"';
         } else if (isType2Behavior()) {
