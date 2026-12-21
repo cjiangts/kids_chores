@@ -1,3 +1,56 @@
+async function transferBackup(formData = null) {
+    const restoring = Boolean(formData);
+    const progress = document.getElementById('backupProgress');
+    const xhr = new XMLHttpRequest();
+    const started = performance.now();
+    let message = restoring ? 'Uploading backup…' : 'Creating backup…';
+    const render = () => {
+        const seconds = Math.floor((performance.now() - started) / 1000);
+        const elapsed = seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+        progress.textContent = `${message} · ${elapsed}`;
+    };
+    xhr.open(restoring ? 'POST' : 'GET', `${API_BASE}/backup/${restoring ? 'restore' : 'download'}`);
+    xhr.responseType = restoring ? 'json' : 'blob';
+    const stream = restoring ? xhr.upload : xhr;
+    stream.onprogress = ({ loaded, total, lengthComputable }) => {
+        const action = restoring ? 'Uploading' : 'Downloading';
+        message = lengthComputable && total > 0
+            ? `${action} ${Math.floor(100 * loaded / total)}% · ${formatBytes(loaded)} / ${formatBytes(total)}`
+            : `${action} · ${formatBytes(loaded)}`;
+    };
+    if (restoring) {
+        xhr.upload.onload = () => {
+            message = 'Upload complete · Restoring data…';
+            render();
+        };
+    }
+
+    downloadBackupBtn.disabled = restoreBackupBtn.disabled = true;
+    progress.classList.remove('hidden');
+    render();
+    const timer = window.setInterval(render, 1000);
+    try {
+        await new Promise((resolve, reject) => {
+            xhr.onload = resolve;
+            xhr.onerror = xhr.onabort = () => reject(new Error('Backup transfer interrupted'));
+            xhr.send(formData);
+        });
+        if (xhr.status === 200 && (restoring ? xhr.response?.success : xhr.response?.size)) {
+            message = restoring ? 'Restore complete' : `Download complete · ${formatBytes(xhr.response.size)}`;
+            render();
+        } else {
+            progress.classList.add('hidden');
+        }
+        return xhr;
+    } catch (error) {
+        progress.classList.add('hidden');
+        throw error;
+    } finally {
+        window.clearInterval(timer);
+        downloadBackupBtn.disabled = restoreBackupBtn.disabled = false;
+    }
+}
+
 async function downloadBackup() {
     if (!isSuperFamily) {
         showError('Only super family can download backups.');
@@ -6,16 +59,12 @@ async function downloadBackup() {
     try {
         showError('');
         showSuccess('');
-        downloadBackupBtn.disabled = true;
-        const downloadLabel = downloadBackupBtn.querySelector('.btn-label');
-        if (downloadLabel) downloadLabel.textContent = 'Creating backup...';
-
-        const response = await fetch(`${API_BASE}/backup/download`);
-        if (!response.ok) {
+        const response = await transferBackup();
+        if (response.status !== 200 || !response.response?.size) {
             throw new Error(`HTTP error! status: ${response.status}`);
         }
 
-        const contentDisposition = response.headers.get('Content-Disposition');
+        const contentDisposition = response.getResponseHeader('Content-Disposition');
         let filename = 'kids_learning_backup.zip';
         if (contentDisposition) {
             const matches = /filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/.exec(contentDisposition);
@@ -24,7 +73,7 @@ async function downloadBackup() {
             }
         }
 
-        const blob = await response.blob();
+        const blob = response.response;
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
@@ -38,10 +87,6 @@ async function downloadBackup() {
     } catch (error) {
         console.error('Error downloading backup:', error);
         showError('Failed to download backup. Please try again.');
-    } finally {
-        downloadBackupBtn.disabled = false;
-        const downloadLabelReset = downloadBackupBtn.querySelector('.btn-label');
-        if (downloadLabelReset) downloadLabelReset.textContent = 'Download';
     }
 }
 
@@ -53,18 +98,12 @@ async function restoreBackup(file, password) {
     try {
         showError('');
         showSuccess('');
-        restoreBackupBtn.disabled = true;
-        const restoreLabel = restoreBackupBtn.querySelector('.btn-label');
-        if (restoreLabel) restoreLabel.textContent = 'Restoring...';
         const formData = new FormData();
         formData.append('backup', file);
         formData.append('confirmPassword', password);
-        const response = await fetch(`${API_BASE}/backup/restore`, {
-            method: 'POST',
-            body: formData,
-        });
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) {
+        const response = await transferBackup(formData);
+        const result = response.response || {};
+        if (response.status !== 200 || !result.success) {
             if (response.status === 400 || response.status === 403) {
                 if (window.PracticeManageCommon && typeof window.PracticeManageCommon._showPasswordMessageDialog === 'function') {
                     await window.PracticeManageCommon._showPasswordMessageDialog('restoring backup', result.error || 'Invalid password');
@@ -87,10 +126,6 @@ async function restoreBackup(file, password) {
         console.error('Error restoring backup:', error);
         showError('Failed to restore backup. Please try again.');
         backupFileInput.value = '';
-    } finally {
-        restoreBackupBtn.disabled = false;
-        const restoreLabelReset = restoreBackupBtn.querySelector('.btn-label');
-        if (restoreLabelReset) restoreLabelReset.textContent = 'Restore';
     }
 }
 
