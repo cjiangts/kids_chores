@@ -135,22 +135,8 @@
             margin-top: 0.75rem;
         }
 
-        .csv-editor-section {
+        #bankAdminActions[hidden] {
             display: none;
-            margin-bottom: 0.75rem;
-            padding: 0.6rem 0.7rem;
-            background: #f5f7fb;
-            border: 1px solid #d6dce5;
-            border-radius: 8px;
-        }
-        .csv-editor-section.is-visible {
-            display: block;
-        }
-        .csv-editor-section .csv-editor-toolbar {
-            display: flex;
-            align-items: center;
-            gap: 0.5rem;
-            margin-bottom: 0.4rem;
         }
 
         .csv-editor-textarea {
@@ -260,10 +246,6 @@
                 font-size: 0.72rem;
                 min-height: 160px;
             }
-
-            .csv-editor-section .csv-editor-toolbar .btn-label {
-                display: none;
-            }
         }
     </style>
 </head>
@@ -294,19 +276,13 @@
                     <div class="search-bar">
                         <input type="text" id="searchInput" class="paradigm-search-input" placeholder="Search..." />
                     </div>
-                    <div id="bankAdminActions" class="paradigm-row-actions">
-                        <button type="button" id="refreshUsedBtn" class="paradigm-btn paradigm-btn--pill"><span class="icon" data-icon="rotate-ccw" aria-hidden="true"></span><span class="btn-label">Refresh Used</span></button>
-                        <button type="button" id="csvToggleBtn" class="paradigm-btn paradigm-btn--pill"><span class="icon" data-icon="align-left" aria-hidden="true"></span><span class="btn-label">Show CSV</span></button>
+                    <div id="bankAdminActions" class="paradigm-row-actions" hidden>
+                        <button type="button" id="refreshUsedBtn" class="paradigm-btn paradigm-btn--pill"><span class="icon" data-icon="rotate-ccw" aria-hidden="true"></span>Pull</button>
+                        <button type="button" id="csvCopyClearBtn" class="paradigm-btn paradigm-btn--pill" aria-label="Copy and clear CSV" title="Copy and clear CSV"><span class="icon" data-icon="copy" data-icon-size="16"></span><span class="btn-label">Copy</span></button>
+                        <button type="button" id="csvClearBtn" class="paradigm-btn paradigm-btn--pill" aria-label="Undo CSV changes" title="Undo CSV changes"><span class="icon" data-icon="undo-2" data-icon-size="16"></span><span class="btn-label">Undo</span></button>
+                        <button type="button" id="csvPreviewBtn" class="paradigm-btn paradigm-btn--pill"><span class="icon" data-icon="eye" data-icon-size="16"></span>Preview</button>
                     </div>
-                </div>
-
-                <div class="csv-editor-section" id="csvEditorSection">
-                    <div class="csv-editor-toolbar">
-                        <button type="button" id="csvCopyClearBtn" class="paradigm-btn"><span class="icon" data-icon="copy" data-icon-size="16"></span> <span class="btn-label">Copy &amp; Clear Box</span></button>
-                        <button type="button" id="csvClearBtn" class="paradigm-btn"><span class="icon" data-icon="undo-2" data-icon-size="16"></span> <span class="btn-label">Clear Changes</span></button>
-                        <button type="button" id="csvPreviewBtn" class="paradigm-btn"><span class="icon" data-icon="eye" data-icon-size="16"></span> Preview</button>
-                    </div>
-                    <textarea id="csvEditor" class="csv-editor-textarea" spellcheck="false" placeholder="Char,Pinyin,English"></textarea>
+                    <textarea id="csvEditor" class="csv-editor-textarea" spellcheck="false" placeholder="Char,Pinyin,English" hidden></textarea>
                 </div>
 
                 <div class="bank-pagination cards-report-view">

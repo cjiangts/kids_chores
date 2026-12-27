@@ -59,7 +59,7 @@ const pendingCount = document.getElementById('pendingCount');
 const errorMessage = document.getElementById('errorMessage');
 const refreshUsedBtn = document.getElementById('refreshUsedBtn');
 const sortUpdatedTh = document.getElementById('sortUpdatedTh');
-const csvToggleBtn = document.getElementById('csvToggleBtn');
+const bankAdminActions = document.getElementById('bankAdminActions');
 const csvPreviewBtn = document.getElementById('csvPreviewBtn');
 const csvEditor = document.getElementById('csvEditor');
 const csvClearBtn = document.getElementById('csvClearBtn');
@@ -76,7 +76,6 @@ let saveReturnCountdownTimer = null;
 let debounceTimer = null;
 let sortUpdated = ''; // '', 'asc', 'desc'
 let currentPageRows = [];
-let csvVisible = false;
 let isSuper = false;
 
 // =====================================================================
@@ -98,11 +97,8 @@ function applyModeChrome() {
 }
 
 function applySuperVisibility() {
-    const adminActions = document.getElementById('bankAdminActions');
-    const superOnly = [refreshUsedBtn, csvToggleBtn, adminActions];
-    for (const el of superOnly) {
-        if (el) el.style.display = isSuper ? '' : 'none';
-    }
+    bankAdminActions.hidden = !isSuper;
+    csvEditor.hidden = !isSuper;
     if (!isSuper) {
         const h1 = document.querySelector('h1');
         if (h1) {
@@ -212,7 +208,7 @@ async function loadPage() {
         renderStats(data.stats);
         renderTable(currentPageRows);
         renderPagination();
-        if (csvVisible) populateCsv();
+        if (isSuper) populateCsv();
     } catch (err) {
         showError(err.message || 'Failed to load');
     }
@@ -242,7 +238,7 @@ function renderTable(rows) {
         if (hasThumbs && isSuper) thumbCellClasses.push('is-clickable');
         return `<tr data-key="${escapeHtml(r.key)}">
             <td class="char-cell ${verified ? 'verified' : 'unverified'}">${escapeHtml(r.key)}</td>
-            <td class="value-cell${preview ? ' edited' : ''}">${isSuper && csvVisible && csvPreviewActive
+            <td class="value-cell${preview ? ' edited' : ''}">${isSuper && csvPreviewActive
                 ? `<input type="text" class="paradigm-input paradigm-compact-input" data-csv-preview-value aria-label="${escapeHtml(`${cfg.valueHeader} for ${r.key}`)}" value="${escapeHtml(value)}">`
                 : escapeHtml(value)}</td>
             <td style="text-align:center;">${r.used ? icon('check', { size: 16 }) : ''}</td>
@@ -303,7 +299,7 @@ function returnToPreviousPageAfterSave() {
 async function saveCsvChanges() {
     if (!isSuper || csvPreviewUpdates.size === 0 || saveChangesBtn.disabled) return;
     showError('');
-    const controls = [csvEditor, csvPreviewBtn, saveChangesBtn, csvClearBtn, csvCopyClearBtn, csvToggleBtn,
+    const controls = [csvEditor, csvPreviewBtn, saveChangesBtn, csvClearBtn, csvCopyClearBtn,
         ...bankTableBody.querySelectorAll('[data-csv-preview-value]')];
     controls.forEach((control) => { control.disabled = true; });
     let returningToPreviousPage = false;
@@ -344,7 +340,7 @@ bankTableBody.addEventListener('click', (event) => {
 
 bankTableBody.addEventListener('input', (event) => {
     const input = event.target.closest('[data-csv-preview-value]');
-    if (!input || !isSuper || !csvPreviewActive || !csvVisible) return;
+    if (!input || !isSuper || !csvPreviewActive) return;
     const row = input.closest('tr');
     const key = row.dataset.key;
     const original = currentPageRows.find((item) => item.key === key);
@@ -464,7 +460,6 @@ sortUpdatedTh.addEventListener('click', () => {
 refreshUsedBtn.addEventListener('click', async () => {
     showError('');
     refreshUsedBtn.disabled = true;
-    refreshUsedBtn.querySelector('.btn-label').textContent = 'Scanning...';
     try {
         const params = new URLSearchParams({ mode: MODE });
         const res = await fetch(`${API_BASE}/chinese-bank/refresh-used?${params}`, { method: 'POST' });
@@ -495,7 +490,6 @@ refreshUsedBtn.addEventListener('click', async () => {
         showError(err.message || 'Failed to refresh');
     } finally {
         refreshUsedBtn.disabled = false;
-        refreshUsedBtn.querySelector('.btn-label').textContent = 'Refresh Used';
     }
 });
 
@@ -549,21 +543,9 @@ function applyCsvPreview() {
     updateCsvPreviewStatus();
 }
 
-const csvEditorSection = document.getElementById('csvEditorSection');
-
-csvToggleBtn.addEventListener('click', () => {
-    csvVisible = !csvVisible;
-    csvEditorSection.classList.toggle('is-visible', csvVisible);
-    csvToggleBtn.querySelector('.btn-label').textContent = csvVisible ? 'Hide CSV' : 'Show CSV';
-    if (csvVisible) populateCsv();
-    renderTable(currentPageRows);
-});
-
 csvCopyClearBtn.addEventListener('click', async () => {
     const text = csvEditor.value;
     if (!text) return;
-    const labelEl = csvCopyClearBtn.querySelector('.btn-label');
-    const originalLabel = labelEl.textContent;
     try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
             await navigator.clipboard.writeText(text);
@@ -574,12 +556,9 @@ csvCopyClearBtn.addEventListener('click', async () => {
         }
         csvEditor.value = '';
         resetCsvPreview();
-        labelEl.textContent = 'Copied';
     } catch (err) {
         showError(err.message || 'Failed to copy');
-        return;
     }
-    setTimeout(() => { labelEl.textContent = originalLabel; }, 1200);
 });
 
 csvEditor.addEventListener('input', resetCsvPreview);

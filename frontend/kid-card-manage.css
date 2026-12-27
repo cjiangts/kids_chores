@@ -1854,10 +1854,6 @@
             gap: 0.4rem;
         }
 
-        .expanded-card-hero-action {
-            --paradigm-icon-btn-size: 36px;
-        }
-
         .expanded-card-preview {
             position: relative;
             width: fit-content;
@@ -2542,10 +2538,6 @@
 
             .practice-priority-hero-aside {
                 padding-left: 0.4rem;
-            }
-
-            .expanded-card-hero-action {
-                --paradigm-icon-btn-size: 34px;
             }
 
             .expanded-card-preview {
