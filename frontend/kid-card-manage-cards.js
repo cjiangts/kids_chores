@@ -304,7 +304,7 @@ function buildExpandedCardPreviewMarkup(card, options = {}) {
 function buildSourceDeckEditLink(card) {
     const deckId = Number(card?.type4_shared_deck_id);
     if (!Number.isInteger(deckId) || deckId <= 0) return '';
-    return `<a class="card-source-edit-link" href="/deck-view.html?deckId=${encodeURIComponent(deckId)}" aria-label="Edit source deck" title="Edit source deck">${icon('pencil', { size: 13, strokeWidth: 2 })}</a>`;
+    return `<a class="paradigm-icon-btn card-source-edit-link" href="/deck-view.html?deckId=${encodeURIComponent(deckId)}" aria-label="Edit source deck" title="Edit source deck">${icon('pencil', { size: 18, strokeWidth: 2 })}</a>`;
 }
 
 function buildCardMarkup(card, options = {}) {
@@ -340,7 +340,8 @@ function buildCardMarkup(card, options = {}) {
     const heroAsideHtml = buildPracticePriorityHeroAside(card, {
         actionControlsHtml: buildExpandedCardHeroActionsMarkup(card, supportsSkipControl, trailingActionHtml),
     });
-    const deckRowExtraHtml = String(options.deckRowExtraHtml || '');
+    const sourceMetaHtml = options.showSourceMeta === false ? '' :
+        `<span class="card-deck-meta" title="${escapeHtml(sourceRaw)}">${icon('layers', { size: 13, strokeWidth: 2.3 })}<span>${sourceDisplay}</span>${buildSourceDeckEditLink(card)}</span>`;
     const showPreviewPill = options.showPreviewPill !== false;
     return `
         <div class="${classes.filter(Boolean).join(' ')}">
@@ -353,11 +354,10 @@ function buildCardMarkup(card, options = {}) {
                 <div class="expanded-card-main">
                     ${showPrimary ? `<div class="card-front">${renderMathHtml(primaryText)}</div>` : ''}
                     ${showSecondary ? `<div class="card-back${showPrimary ? '' : ' standalone'}${cardBackSizeClass}">${secondaryHtml || escapeHtml(secondaryText)}</div>` : ''}
-                    <div class="card-deck-row">
-                        <span class="card-deck-meta" title="${escapeHtml(sourceRaw)}">${icon('layers', { size: 13, strokeWidth: 2.3 })}<span>${sourceDisplay}</span>${buildSourceDeckEditLink(card)}</span>
+                    ${sourceMetaHtml || rankMetaHtml ? `<div class="card-deck-row">
+                        ${sourceMetaHtml}
                         ${rankMetaHtml}
-                        ${deckRowExtraHtml}
-                    </div>
+                    </div>` : ''}
                     ${String(options.mainExtraHtml || '')}
                 </div>
                 ${heroAsideHtml}
@@ -380,18 +380,14 @@ function buildCardMarkup(card, options = {}) {
 }
 
 function buildType4RepresentativeCardMarkup(card, options = {}) {
-    const isMultichoiceOnly = Boolean(card && card.type4_is_multichoice_only);
-    const multichoiceChipHtml = isMultichoiceOnly
-        ? '<span class="type4-multichoice-chip" title="This card is generated as multiple choice only">Multi-choice only</span>'
-        : '';
     return buildCardMarkup(card, {
         ...options,
         showPrimary: false,
         showSecondary: false,
-        deckRowExtraHtml: multichoiceChipHtml,
+        showSourceMeta: false,
         showActions: false,
         trailingActionHtml: '',
-        mainExtraHtml: '<div class="type4-generator-inline-samples"></div>',
+        mainExtraHtml: `<div class="type4-generator-inline-samples">${buildSourceDeckEditLink(card)}</div>`,
         extraSectionHtml: '<div class="type4-generator-inline"></div>',
     });
 }

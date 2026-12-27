@@ -183,6 +183,29 @@
     color: inherit;
 }
 
+.deck-meta-list {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    align-items: center;
+    gap: 0.45rem 0.85rem;
+    margin: 0;
+}
+
+.deck-meta-list > dd {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.deck-meta-list > dt:has(+ dd > #renameTagsEditor:not(.hidden)) {
+    align-self: start;
+    padding-top: 0.55rem;
+}
+
+.deck-meta-list .paradigm-editing-row {
+    padding: 0.55rem 0.75rem;
+}
+
 .deck-meta-tags {
     display: flex;
     align-items: center;

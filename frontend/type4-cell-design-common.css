@@ -35,19 +35,14 @@
 }
 
 .type4-cell-design-preview {
-    border: 1px solid #d8e0f5;
-    border-radius: 12px;
-    background: linear-gradient(180deg, #ffffff 0%, #f7faff 100%);
-    min-height: 120px;
-    padding: 0.85rem;
+    margin-top: 0.7rem;
     display: flex;
-    align-items: center;
-    justify-content: center;
     overflow: auto;
 }
 
 .type4-cell-design-preview-card {
     position: relative;
+    margin-inline: auto;
     border: 2px dashed #667eea;
     background: linear-gradient(180deg, #ffffff 0%, #f9fbff 100%);
     overflow: hidden;
@@ -231,6 +226,22 @@
 #cellDesignWorkArea {
     position: absolute;
     inset: 46px 52px;
+}
+
+#cellDesignStage.deck-cell-stage {
+    width: 100%;
+    min-width: 0;
+}
+
+#cellDesignViewport {
+    position: absolute;
+    inset: 46px 52px;
+    overflow: hidden;
+}
+
+#cellDesignViewport #cellDesignWorkArea {
+    inset: 0 auto auto 0;
+    transform-origin: top left;
 }
 
 .cell-design-side-controls {

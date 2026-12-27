@@ -36,6 +36,8 @@ const staticDeckEditor = document.getElementById('staticDeckEditor');
 const type4DeckEditor = document.getElementById('type4DeckEditor');
 const type4IsMultichoiceOnlyInput = document.getElementById('type4IsMultichoiceOnlyInput');
 const type4GeneratorCodeText = document.getElementById('type4GeneratorCodeText');
+const copyType4GeneratorBtn = document.getElementById('copyType4GeneratorBtn');
+const undoType4GeneratorBtn = document.getElementById('undoType4GeneratorBtn');
 const saveType4GeneratorBtn = document.getElementById('saveType4GeneratorBtn');
 const regenType4ExamplesBtn = document.getElementById('regenType4ExamplesBtn');
 const type4PreviewExamples = document.getElementById('type4PreviewExamples');
@@ -101,6 +103,7 @@ let currentType4PreviewSeedBase = Date.now();
 let isLoadingType4PreviewSamples = false;
 let isSavingType4Generator = false;
 let type4AceEditor = null;
+let isCopyingGenerator = false;
 let lastType4PreviewAnswer = '';
 let currentType4CellDesign = null;
 let currentType4CellDesignSample = null;
@@ -272,6 +275,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             await regenerateType4PreviewSamples();
         });
     }
+    copyType4GeneratorBtn.addEventListener('click', copyAndClearGenerator);
+    undoType4GeneratorBtn.addEventListener('click', restoreSavedGeneratorCode);
     if (saveType4GeneratorBtn) {
         saveType4GeneratorBtn.addEventListener('click', async () => {
             await saveType4GeneratorCode();
@@ -465,6 +470,7 @@ function renderDeck(payload) {
     if (type4DeckEditor) {
         type4DeckEditor.classList.toggle('hidden', !isTypeIV);
     }
+    document.getElementById('type4CellDesignSection').classList.toggle('hidden', !isTypeIV);
     if (cardsSection) {
         cardsSection.classList.toggle('hidden', isTypeIV);
     }
@@ -487,7 +493,6 @@ function renderDeck(payload) {
             type4IsMultichoiceOnlyInput.checked = currentType4SavedIsMultichoiceOnly;
         }
         renderType4PreviewExamples([]);
-        setType4PreviewButtonState(false, 'Generate Example');
         updateType4GeneratorSaveState();
         renderType4CellDesignPanel();
     } else {
@@ -501,7 +506,6 @@ function renderDeck(payload) {
             type4IsMultichoiceOnlyInput.checked = false;
         }
         renderType4PreviewExamples([]);
-        setType4PreviewButtonState(false, 'Generate Example');
         updateType4GeneratorSaveState();
         renderType4CellDesignPanel();
     }
@@ -801,12 +805,7 @@ function setMutating(isBusy) {
     if (renameDeckTagsBtn) {
         renameDeckTagsBtn.disabled = isMutating || isRenamingTags;
     }
-    if (saveType4GeneratorBtn) {
-        saveType4GeneratorBtn.disabled = isMutating || isSavingType4Generator || !isType4GeneratorDirty();
-    }
-    if (regenType4ExamplesBtn) {
-        regenType4ExamplesBtn.disabled = isMutating || isLoadingType4PreviewSamples || !getCurrentType4GeneratorCode();
-    }
+    updateType4GeneratorSaveState();
 }
 
 // =====================================================================
@@ -1225,13 +1224,55 @@ function isType4GeneratorDirty() {
         || getCurrentType4IsMultichoiceOnly() !== currentType4SavedIsMultichoiceOnly;
 }
 
+async function copyAndClearGenerator() {
+    const code = type4GeneratorCodeText.value;
+    if (!code.trim() || isCopyingGenerator || isMutating || isSavingType4Generator) return;
+    isCopyingGenerator = true;
+    updateType4GeneratorSaveState();
+    showError('');
+    try {
+        await navigator.clipboard.writeText(code);
+    } catch {
+        showError('Could not copy code. The editor was left unchanged.');
+        return;
+    } finally {
+        isCopyingGenerator = false;
+        updateType4GeneratorSaveState();
+    }
+    if (type4GeneratorCodeText.value !== code || isMutating || isSavingType4Generator) return;
+    if (type4AceEditor) {
+        type4AceEditor.selectAll();
+        type4AceEditor.session.remove(type4AceEditor.getSelectionRange());
+        type4AceEditor.focus();
+    } else {
+        type4GeneratorCodeText.value = '';
+        type4GeneratorCodeText.focus();
+        updateType4GeneratorSaveState();
+    }
+}
+
+function restoreSavedGeneratorCode() {
+    type4GeneratorCodeText.value = currentType4SavedGeneratorCode;
+    if (type4AceEditor) {
+        type4AceEditor.setValue(currentType4SavedGeneratorCode, -1);
+        type4AceEditor.focus();
+    } else {
+        type4GeneratorCodeText.focus();
+    }
+    updateType4GeneratorSaveState();
+}
+
 function updateType4GeneratorSaveState() {
+    const hasCode = Boolean(getCurrentType4GeneratorCode());
+    undoType4GeneratorBtn.disabled = isMutating || isSavingType4Generator || isCopyingGenerator
+        || type4GeneratorCodeText.value === currentType4SavedGeneratorCode;
+    copyType4GeneratorBtn.disabled = isMutating || isSavingType4Generator || isCopyingGenerator || !hasCode;
     if (saveType4GeneratorBtn) {
-        saveType4GeneratorBtn.disabled = isMutating || isSavingType4Generator || !isType4GeneratorDirty();
-        setBtnLabel(saveType4GeneratorBtn, isSavingType4Generator ? 'Saving...' : 'Save Generator');
+        saveType4GeneratorBtn.disabled = isMutating || isSavingType4Generator || !hasCode || !isType4GeneratorDirty();
+        setBtnLabel(saveType4GeneratorBtn, isSavingType4Generator ? 'Saving...' : 'Save');
     }
     if (regenType4ExamplesBtn) {
-        regenType4ExamplesBtn.disabled = isMutating || isLoadingType4PreviewSamples || !getCurrentType4GeneratorCode();
+        regenType4ExamplesBtn.disabled = isMutating || !hasCode;
     }
 }
 
@@ -1240,21 +1281,13 @@ function nextType4PreviewSeedBase() {
     return currentType4PreviewSeedBase;
 }
 
-function setType4PreviewButtonState(isBusy, idleLabel = 'Regen Example') {
-    if (!regenType4ExamplesBtn) {
-        return;
-    }
-    regenType4ExamplesBtn.disabled = Boolean(isBusy || isMutating || !getCurrentType4GeneratorCode());
-    setBtnLabel(regenType4ExamplesBtn, isBusy ? 'Generating...' : idleLabel);
-}
-
 function renderType4PreviewExamples(samples) {
     if (!type4PreviewExamples) {
         return;
     }
     const list = Array.isArray(samples) ? samples : [];
     if (list.length === 0) {
-        type4PreviewExamples.innerHTML = '<p class="paradigm-note">Click Generate Example to preview this deck.</p>';
+        type4PreviewExamples.innerHTML = '<p class="paradigm-note">Click Run to preview this deck.</p>';
         return;
     }
     type4PreviewExamples.innerHTML = list.map((sample, index) => {
@@ -1284,12 +1317,15 @@ async function fetchType4PreviewSamples(generatorCode) {
         }),
     });
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-        throw new Error(result.error || `Failed to preview generator (HTTP ${response.status})`);
+    if (!response.ok || result?.error) {
+        throw new Error(result?.error || `Failed to preview generator (HTTP ${response.status})`);
+    }
+    if (!Array.isArray(result?.samples) || !result.samples.length) {
+        throw new Error('The generator returned no examples.');
     }
     return {
-        samples: Array.isArray(result && result.samples) ? result.samples : [],
-        has_validate: Boolean(result && result.has_validate),
+        samples: result.samples,
+        has_validate: Boolean(result.has_validate),
     };
 }
 
@@ -1301,20 +1337,21 @@ async function regenerateType4PreviewSamples() {
     showError('');
     try {
         isLoadingType4PreviewSamples = true;
-        setType4PreviewButtonState(true);
         const previewResult = await fetchType4PreviewSamples(generatorCode);
         renderType4PreviewExamples(previewResult.samples);
-        lastType4PreviewAnswer = previewResult.samples.length > 0
-            ? String(previewResult.samples[0].answer || '').trim()
-            : '';
+        lastType4PreviewAnswer = String(previewResult.samples[0].answer || '').trim();
         showOrHideType4ValidateTestBox(previewResult.has_validate);
-        setType4PreviewButtonState(false, 'Regen Example');
     } catch (error) {
         console.error('Error previewing type IV generator:', error);
-        showError(error.message || 'Failed to generate preview examples.');
+        lastType4PreviewAnswer = '';
+        showOrHideType4ValidateTestBox(false);
+        const message = document.createElement('p');
+        message.className = 'paradigm-note inline-validation-status is-error';
+        message.setAttribute('role', 'alert');
+        message.textContent = error.message || 'Failed to generate preview examples.';
+        type4PreviewExamples.replaceChildren(message);
     } finally {
         isLoadingType4PreviewSamples = false;
-        setType4PreviewButtonState(false, 'Regen Example');
     }
 }
 
@@ -1582,6 +1619,21 @@ function clampType4CellDesignBoxToWorkArea() {
     boxEl.style.top = `${nextTop}px`;
 }
 
+function fitType4CellDesignPreview() {
+    const viewport = document.getElementById('cellDesignViewport');
+    const area = document.getElementById('cellDesignWorkArea');
+    const width = viewport.clientWidth;
+    const height = viewport.clientHeight;
+    if (!width || !height) return;
+    // Scale the preview only. Resize controls and saved dimensions use print pixels.
+    const scale = Math.min(1, width / area.clientWidth, height / area.clientHeight);
+    const x = (width - area.clientWidth * scale) / 2;
+    const y = (height - area.clientHeight * scale) / 2;
+    area.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+}
+
+const cellDesignObserver = new ResizeObserver(fitType4CellDesignPreview);
+
 function centerType4CellDesignBox() {
     const workAreaEl = document.getElementById('cellDesignWorkArea');
     const boxEl = document.getElementById('cellDesignBox');
@@ -1719,11 +1771,19 @@ async function openType4CellDesigner() {
     modal.classList.remove('hidden');
     modal.setAttribute('aria-hidden', 'false');
     document.body.classList.add('modal-open');
+    const viewport = document.getElementById('cellDesignViewport');
+    const area = document.getElementById('cellDesignWorkArea');
+    const padding = 2 * CELL_DESIGN_SIZE_STEP;
+    area.style.width = `${Math.max(viewport.clientWidth, nextWidth + 2 * padding)}px`;
+    area.style.height = `${Math.max(viewport.clientHeight, nextHeight + 2 * padding)}px`;
     centerType4CellDesignBox();
+    fitType4CellDesignPreview();
+    cellDesignObserver.observe(viewport);
     updateType4CellDesignDimensions();
 }
 
 function closeType4CellDesignModal() {
+    cellDesignObserver.disconnect();
     const modal = document.getElementById('cellDesignModal');
     if (!modal) return;
     modal.classList.add('hidden');

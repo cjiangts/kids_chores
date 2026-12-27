@@ -1993,22 +1993,6 @@
             white-space: nowrap;
         }
 
-        .card-source-edit-link {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            flex: 0 0 auto;
-            color: #6351cf;
-            padding: 2px;
-            border-radius: 3px;
-            text-decoration: none;
-            cursor: pointer;
-        }
-
-        .card-source-edit-link:hover {
-            background: #efecff;
-        }
-
         .expanded-detail-card .card-deck-meta svg,
         .expanded-detail-card .card-priority-rank svg {
             color: #8993b3;
@@ -2213,20 +2197,6 @@
         }
 
 
-        .type4-multichoice-chip {
-            display: inline-flex;
-            align-items: center;
-            padding: 0.16rem 0.5rem;
-            border-radius: 999px;
-            background: #f1f5f9;
-            color: #475569;
-            font-size: 0.72rem;
-            font-weight: 600;
-            border: 1px solid var(--p-border-soft);
-            white-space: nowrap;
-            line-height: 1.15;
-        }
-
         .kid-card-manage-page.type4-manage .cards-bulk-action-message-wrap {
             display: none;
         }
@@ -2345,31 +2315,6 @@
             grid-row: 1;
         }
 
-        .type4-generator-rerun {
-            --paradigm-icon-btn-size: 1.4rem;
-            flex: 0 0 auto;
-            margin-left: auto;
-            width: 1.4rem;
-            height: 1.4rem;
-            min-width: 1.4rem;
-            min-height: 1.4rem;
-            max-width: 1.4rem;
-            max-height: 1.4rem;
-            box-sizing: border-box;
-            aspect-ratio: 1;
-            padding: 0;
-            border-radius: 50%;
-            border: none;
-            box-shadow: none;
-            background: transparent;
-        }
-
-        .type4-generator-rerun:hover:not(:disabled),
-        .type4-generator-rerun:focus-visible:not(:disabled) {
-            border: none;
-            box-shadow: none;
-        }
-
         .type4-generator-deck-text {
             display: flex;
             align-items: center;
@@ -2414,7 +2359,15 @@
         }
 
         .type4-generator-inline-samples {
-            margin-top: 0.35rem;
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            font-size: 0.72rem;
+            min-width: 0;
+        }
+
+        .type4-generator-inline-samples .type4-generator-samples {
+            flex: 1;
             min-width: 0;
         }
 
@@ -2422,7 +2375,7 @@
             border: 0;
             padding: 0;
             background: transparent;
-            font-size: 0.72rem;
+            font-size: inherit;
             line-height: 1.4;
             color: var(--p-ink-muted, #667085);
             overflow-wrap: anywhere;

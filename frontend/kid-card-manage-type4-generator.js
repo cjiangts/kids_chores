@@ -37,13 +37,12 @@ function mountType4GeneratorInline(card, host) {
     if (!host || !type4GeneratorPanel) return;
     host.appendChild(type4GeneratorPanel);
     const samplesHost = host.closest('.card-item')?.querySelector('.type4-generator-inline-samples');
-    if (samplesHost && type4GeneratorSamples) samplesHost.appendChild(type4GeneratorSamples);
+    if (samplesHost && type4GeneratorSamples) samplesHost.prepend(type4GeneratorSamples);
     activeType4GeneratorCardId = String(card.id || '');
     renderType4GeneratorModal(card);
     requestAnimationFrame(() => {
-        const source = host.closest('.card-item')?.querySelector('.card-deck-meta');
-        if (source && type4GeneratorAceViewer) {
-            type4GeneratorAceViewer.setOption('fontSize', getComputedStyle(source).fontSize);
+        if (samplesHost && type4GeneratorAceViewer) {
+            type4GeneratorAceViewer.setOption('fontSize', getComputedStyle(samplesHost).fontSize);
         }
         type4GeneratorAceViewer?.resize();
     });
