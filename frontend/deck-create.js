@@ -288,24 +288,9 @@ function invalidateType4Preview() {
 }
 
 function initializeType4CodeEditor() {
-    if (!type4GeneratorCodeInput || !type4GeneratorCodeEditor) {
-        return;
-    }
-    type4AceEditor = initializeType4GeneratorEditor(
-        type4GeneratorCodeEditor,
-        type4GeneratorCodeInput.value || '',
-        (value) => {
-            type4GeneratorCodeInput.value = value;
-            invalidateType4Preview();
-        },
-    );
-    if (!type4AceEditor) {
-        return;
-    }
-    type4GeneratorCodeInput.classList.add('hidden');
-    type4GeneratorCodeInput.setAttribute('aria-hidden', 'true');
-    type4GeneratorCodeEditor.classList.remove('hidden');
-    type4GeneratorCodeEditor.setAttribute('aria-hidden', 'false');
+    bindType4Highlighting(type4GeneratorCodeInput, type4GeneratorCodeEditor, (editor) => {
+        type4AceEditor = editor;
+    });
 }
 
 function setRegenType4ExamplesButtonState(isBusy) {

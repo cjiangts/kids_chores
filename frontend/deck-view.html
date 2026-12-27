@@ -72,9 +72,13 @@
             </section>
 
             <section class="deck-panel settings-section">
-                <h2 class="paradigm-panel-title">
+                <h2 class="paradigm-panel-title" style="flex-wrap: wrap">
                     <span class="paradigm-panel-title-icon"><span class="icon" data-icon="pencil" data-icon-size="18"></span></span>
                     <span id="editorSectionTitle" class="paradigm-panel-heading">Edit Cards</span>
+                    <span id="type4AnswerMode" class="paradigm-panel-action paradigm-chip-toggle-group paradigm-segmented-toggle hidden" role="group" aria-label="Answer mode">
+                        <button type="button" class="paradigm-chip-toggle active" aria-pressed="true" title="Use the kid’s answer mode">Default</button>
+                        <button type="button" class="paradigm-chip-toggle" aria-pressed="false" title="Always use multiple choice, even in typing mode">Multiple choice</button>
+                    </span>
                 </h2>
                 <div id="staticDeckEditor">
                     <p id="deckEditHelp" class="paradigm-note">Edit cards as <code>front,back</code> (one per line). Spaces around <code>front</code>/<code>back</code> are automatically trimmed.</p>
@@ -85,13 +89,8 @@
                     </div>
                 </div>
                 <div id="type4DeckEditor" class="hidden">
-                    <label class="toggle-row section-stack-tight" for="type4IsMultichoiceOnlyInput">
-                        <input type="checkbox" id="type4IsMultichoiceOnlyInput">
-                        <span class="toggle-copy paradigm-stack">
-                            <small class="paradigm-note" style="color: #000">Always multiple choice</small>
-                            <small class="paradigm-note">Kids choose an answer from a list, even in typing mode.</small>
-                        </span>
-                        <span class="toggle-switch"></span>
+                    <label class="paradigm-note type4-highlight-option">
+                        <input type="checkbox" id="type4SyntaxHighlight"> Syntax highlighting
                     </label>
                     <textarea id="type4GeneratorCodeText" class="deck-csv-textarea input-mono" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off"></textarea>
                     <div id="type4GeneratorCodeEditor" class="shared-ace-editor hidden"></div>

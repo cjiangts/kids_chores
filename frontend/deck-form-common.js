@@ -35,18 +35,43 @@ function renderDeckTagsHtml(tags, tagLabels) {
     }).join('');
 }
 
-function initializeType4GeneratorEditor(containerId, initialValue, onChange) {
-    const container = typeof containerId === 'string'
-        ? document.getElementById(containerId)
-        : containerId;
-    if (!container) {
-        return null;
+function bindType4Highlighting(textarea, container, onEditorChange) {
+    const toggle = document.getElementById('type4SyntaxHighlight');
+    if (!textarea || !container || !toggle) return;
+    if (!window.ace?.edit) {
+        toggle.closest('label').classList.add('hidden');
+        return;
     }
-    const ace = window.ace;
-    if (!ace || typeof ace.edit !== 'function') {
-        return null;
+
+    let editor = null;
+    function updateMode() {
+        const enabled = toggle.checked;
+        if (enabled && !editor) {
+            editor = initializeType4GeneratorEditor(container, textarea.value, (value) => {
+                if (!toggle.checked || textarea.value === value) return;
+                textarea.value = value;
+                textarea.dispatchEvent(new Event('input', { bubbles: true }));
+            });
+        } else if (enabled && editor.getValue() !== textarea.value) {
+            editor.setValue(textarea.value, -1);
+        }
+        textarea.classList.toggle('hidden', enabled);
+        container.classList.toggle('hidden', !enabled);
+        container.setAttribute('aria-hidden', String(!enabled));
+        onEditorChange(enabled ? editor : null);
+        if (enabled) {
+            editor.setReadOnly(textarea.disabled || textarea.readOnly);
+            editor.resize();
+        }
     }
-    const editor = ace.edit(container);
+
+    toggle.checked = !window.matchMedia('(pointer: coarse)').matches;
+    toggle.addEventListener('change', updateMode);
+    updateMode();
+}
+
+function initializeType4GeneratorEditor(container, initialValue, onChange) {
+    const editor = window.ace.edit(container);
     editor.setTheme('ace/theme/github_light_default');
     editor.session.setMode('ace/mode/python');
     editor.session.setUseSoftTabs(true);

@@ -34,7 +34,8 @@ const cardCountText = document.getElementById('cardCountText');
 const editorSectionTitle = document.getElementById('editorSectionTitle');
 const staticDeckEditor = document.getElementById('staticDeckEditor');
 const type4DeckEditor = document.getElementById('type4DeckEditor');
-const type4IsMultichoiceOnlyInput = document.getElementById('type4IsMultichoiceOnlyInput');
+const type4AnswerMode = document.getElementById('type4AnswerMode');
+const [defaultModeBtn, multipleChoiceBtn] = type4AnswerMode.querySelectorAll('button');
 const type4GeneratorCodeText = document.getElementById('type4GeneratorCodeText');
 const copyType4GeneratorBtn = document.getElementById('copyType4GeneratorBtn');
 const undoType4GeneratorBtn = document.getElementById('undoType4GeneratorBtn');
@@ -214,6 +215,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         if (cloneDeckBtn) { cloneDeckBtn.classList.add('hidden'); }
         if (renameDeckTagsBtn) { renameDeckTagsBtn.classList.add('hidden'); }
         if (staticDeckEditor) { staticDeckEditor.classList.add('hidden'); }
+        type4AnswerMode.classList.add('hidden');
         if (type4DeckEditor) { type4DeckEditor.classList.add('hidden'); }
         if (applyCsvBtn) { applyCsvBtn.classList.add('hidden'); }
         await loadDeck();
@@ -293,8 +295,9 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
         });
     }
-    if (type4IsMultichoiceOnlyInput) {
-        type4IsMultichoiceOnlyInput.addEventListener('change', () => {
+    for (const button of [defaultModeBtn, multipleChoiceBtn]) {
+        button.addEventListener('click', () => {
+            setType4AnswerMode(button === multipleChoiceBtn);
             updateType4GeneratorSaveState();
         });
     }
@@ -328,20 +331,9 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 
 function initializeType4CodeEditor() {
-    if (!type4GeneratorCodeText || !type4GeneratorCodeEditor) return;
-    type4AceEditor = initializeType4GeneratorEditor(
-        type4GeneratorCodeEditor,
-        type4GeneratorCodeText.value || '',
-        (value) => {
-            type4GeneratorCodeText.value = value;
-            updateType4GeneratorSaveState();
-        },
-    );
-    if (!type4AceEditor) return;
-    type4GeneratorCodeText.classList.add('hidden');
-    type4GeneratorCodeText.setAttribute('aria-hidden', 'true');
-    type4GeneratorCodeEditor.classList.remove('hidden');
-    type4GeneratorCodeEditor.setAttribute('aria-hidden', 'false');
+    bindType4Highlighting(type4GeneratorCodeText, type4GeneratorCodeEditor, (editor) => {
+        type4AceEditor = editor;
+    });
 }
 
 async function deleteDeck() {
@@ -467,6 +459,7 @@ function renderDeck(payload) {
         syncPreviewCsvBtnState();
         syncApplyCsvBtn();
     }
+    type4AnswerMode.classList.toggle('hidden', !isTypeIV);
     if (type4DeckEditor) {
         type4DeckEditor.classList.toggle('hidden', !isTypeIV);
     }
@@ -489,9 +482,7 @@ function renderDeck(payload) {
             type4AceEditor.clearSelection();
         }
         currentType4SavedIsMultichoiceOnly = Boolean(generatorDefinition && generatorDefinition.is_multichoice_only);
-        if (type4IsMultichoiceOnlyInput) {
-            type4IsMultichoiceOnlyInput.checked = currentType4SavedIsMultichoiceOnly;
-        }
+        setType4AnswerMode(currentType4SavedIsMultichoiceOnly);
         renderType4PreviewExamples([]);
         updateType4GeneratorSaveState();
         renderType4CellDesignPanel();
@@ -502,9 +493,7 @@ function renderDeck(payload) {
         if (type4GeneratorCodeText) {
             type4GeneratorCodeText.value = '';
         }
-        if (type4IsMultichoiceOnlyInput) {
-            type4IsMultichoiceOnlyInput.checked = false;
-        }
+        setType4AnswerMode(false);
         renderType4PreviewExamples([]);
         updateType4GeneratorSaveState();
         renderType4CellDesignPanel();
@@ -1216,7 +1205,16 @@ function getCurrentType4GeneratorCode() {
 }
 
 function getCurrentType4IsMultichoiceOnly() {
-    return Boolean(type4IsMultichoiceOnlyInput && type4IsMultichoiceOnlyInput.checked);
+    return multipleChoiceBtn.getAttribute('aria-pressed') === 'true';
+}
+
+function setType4AnswerMode(choiceOnly) {
+    const selected = choiceOnly ? multipleChoiceBtn : defaultModeBtn;
+    for (const button of [defaultModeBtn, multipleChoiceBtn]) {
+        const active = button === selected;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', String(active));
+    }
 }
 
 function isType4GeneratorDirty() {
@@ -1401,9 +1399,7 @@ async function saveType4GeneratorCode() {
             type4AceEditor.setValue(currentType4SavedGeneratorCode, -1);
             type4AceEditor.clearSelection();
         }
-        if (type4IsMultichoiceOnlyInput) {
-            type4IsMultichoiceOnlyInput.checked = currentType4SavedIsMultichoiceOnly;
-        }
+        setType4AnswerMode(currentType4SavedIsMultichoiceOnly);
         updateType4GeneratorSaveState();
         showSuccess('Generator saved.');
     } catch (error) {

@@ -2049,6 +2049,20 @@ header p {
     min-height: 240px;
 }
 
+#type4GeneratorCodeText.deck-csv-textarea,
+#type4GeneratorCodeInput,
+#type4GeneratorCodeEditor.shared-ace-editor,
+#type4GeneratorCodeEditor.type4-code-editor {
+    font-size: 12px;
+}
+
+#type4GeneratorCodeText.deck-csv-textarea,
+#type4GeneratorCodeInput {
+    tab-size: 4;
+    -webkit-user-select: text;
+    user-select: text;
+}
+
 .deck-bulk-textarea {
     min-height: 280px;
 }
@@ -2086,6 +2100,25 @@ header p {
 
 .centered-text {
     text-align: center;
+}
+
+label.type4-highlight-option,
+.paradigm-compact-form .form-group label.type4-highlight-option {
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+    width: fit-content;
+    margin-bottom: 0.4rem;
+    font-size: 0.78rem;
+    font-weight: 500;
+    cursor: pointer;
+}
+
+label.type4-highlight-option input[type="checkbox"] {
+    width: 1rem;
+    height: 1rem;
+    margin: 0;
+    accent-color: var(--p-accent);
 }
 
 .shared-ace-editor {
